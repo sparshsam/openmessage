@@ -1,0 +1,9 @@
+# ntfy is the Matrix push gateway and Web Push sender.
+# Secrets and the public base URL are supplied through NTFY_* environment
+# variables in compose (never in this file).
+behind-proxy: true
+cache-file: "/var/cache/ntfy/cache.db"
+cache-duration: "12h"
+auth-file: "/var/cache/ntfy/user.db"
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+enable-signup: false

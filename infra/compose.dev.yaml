@@ -1,0 +1,59 @@
+name: openmessage-dev
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: synapse
+      POSTGRES_USER: synapse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U synapse -d synapse"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  synapse:
+    image: matrixdotorg/synapse:v1.167.0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./synapse/homeserver.generated.yaml:/data/homeserver.yaml:ro
+      - ./synapse/log.config:/data/log.config:ro
+      - synapse_data:/data
+    ports:
+      - "127.0.0.1:8008:8008"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8008/health')\"",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.38.4
+    restart: unless-stopped
+    command: serve --config /etc/ntfy/server.yml
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-http://localhost:8080}
+      NTFY_BEHIND_PROXY: "false"
+      NTFY_WEB_PUSH_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      NTFY_WEB_PUSH_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+    volumes:
+      - ./ntfy/server.yml:/etc/ntfy/server.yml:ro
+      - ntfy_cache:/var/cache/ntfy
+    ports:
+      - "127.0.0.1:8080:80"
+
+volumes:
+  pgdata:
+  synapse_data:
+  ntfy_cache:
