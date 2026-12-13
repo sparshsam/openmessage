@@ -38,22 +38,6 @@ services:
       timeout: 5s
       retries: 10
 
-  ntfy:
-    image: binwiederhier/ntfy:v2.38.4
-    restart: unless-stopped
-    command: serve --config /etc/ntfy/server.yml
-    environment:
-      NTFY_BASE_URL: ${NTFY_BASE_URL:-http://localhost:8080}
-      NTFY_BEHIND_PROXY: "false"
-      NTFY_WEB_PUSH_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
-      NTFY_WEB_PUSH_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
-    volumes:
-      - ./ntfy/server.yml:/etc/ntfy/server.yml:ro
-      - ntfy_cache:/var/cache/ntfy
-    ports:
-      - "127.0.0.1:8080:80"
-
 volumes:
   pgdata:
   synapse_data:
-  ntfy_cache:

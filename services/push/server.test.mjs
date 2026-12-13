@@ -52,3 +52,4 @@ test("invalid endpoints are rejected by the notify handler", async () => {
     assert.equal(body.rejected[0].error, "Invalid endpoint");
   });
 });
+

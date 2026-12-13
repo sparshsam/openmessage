@@ -1,8 +1,9 @@
-import { ChevronLeft } from "lucide-react";
+import { Bell, BellOff, ChevronLeft } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ConnectionDot, ModeBadge } from "../../components/Badges";
 import { ConversationMark } from "../../components/Monogram";
 import type { Conversation, ConnectionState } from "../../core/messaging/types";
+import { useApp } from "../../core/settings/AppProvider";
 
 export function ChatHeader({
   conversation,
@@ -11,6 +12,7 @@ export function ChatHeader({
   conversation: Conversation;
   connection: ConnectionState;
 }) {
+  const { adapter } = useApp();
   const subtitle =
     conversation.kind === "group"
       ? `${conversation.members.length} people`
@@ -41,6 +43,21 @@ export function ChatHeader({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              void adapter.setMuted?.(conversation.id, !conversation.muted);
+            }}
+            aria-label={conversation.muted ? "Unmute conversation" : "Mute conversation"}
+            title={conversation.muted ? "Unmute conversation" : "Mute conversation"}
+            className="grid size-10 place-items-center rounded-full text-muted hover:bg-raised hover:text-ink"
+          >
+            {conversation.muted ? (
+              <BellOff size={16} aria-hidden="true" />
+            ) : (
+              <Bell size={16} aria-hidden="true" />
+            )}
+          </button>
           <span className="hidden sm:inline-flex">
             <ConnectionDot connection={connection} />
           </span>

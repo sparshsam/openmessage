@@ -29,6 +29,7 @@ interface AppContextValue {
   onboarded: boolean;
   completeOnboarding: (name: string) => void;
   resetDemo: () => Promise<void>;
+  signOut: () => Promise<void>;
   theme: ThemePreference;
   resolvedTheme: "dark" | "light";
   setTheme: (theme: ThemePreference) => void;
@@ -139,6 +140,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     window.location.assign("/onboarding");
   }, [adapter]);
 
+  const signOut = useCallback(async () => {
+    await adapter.resetLocalData?.();
+    for (const key of Object.values(STORAGE_KEYS)) {
+      window.localStorage.removeItem(key);
+    }
+    window.location.assign("/onboarding");
+  }, [adapter]);
+
   const value = useMemo<AppContextValue>(
     () => ({
       profile,
@@ -146,6 +155,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       onboarded,
       completeOnboarding,
       resetDemo,
+      signOut,
       theme,
       resolvedTheme,
       setTheme,
@@ -160,6 +170,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       onboarded,
       completeOnboarding,
       resetDemo,
+      signOut,
       theme,
       resolvedTheme,
       setTheme,

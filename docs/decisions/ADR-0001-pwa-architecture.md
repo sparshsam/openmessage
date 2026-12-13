@@ -18,10 +18,9 @@ Ship OpenMessage as a **mobile-first, installable PWA**:
 - `matrix-js-sdk` with Rust crypto via `@matrix-org/matrix-sdk-crypto-wasm`.
 - IndexedDB for the Matrix sync store, a bounded decrypted timeline cache, and a
   durable outgoing outbox.
-- Synapse 1.167 + PostgreSQL + Caddy + ntfy on one VPS; federation disabled.
+- Synapse 1.167 + PostgreSQL + Caddy + a minimal Web Push gateway on one VPS; federation disabled.
 - Native Synapse registration tokens for invitations; no custom invite service.
-- Web Push via ntfy (or a minimal Sygnal-compatible relay if ntfy's topic bridge
-  cannot accept the PWA subscription).
+- Web Push via the in-repository gateway in `services/push`.
 
 ## Consequences
 

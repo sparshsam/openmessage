@@ -34,6 +34,16 @@ The client subscribes with `PushManager`, then registers a Matrix pusher with
 `kind: "http"` and `data: { url: gateway, format: "event_id_only", endpoint,
 keys }`. Synapse forwards notifications to the gateway.
 
+## Hardening
+
+- `PUSH_ALLOWED_IPS` can restrict the notify endpoint to Synapse egress IPs.
+- Notify requests are rate-limited to 60/minute per source IP.
+- Bodies are capped at 64 KiB and at most 20 devices per request.
+- Endpoints must be HTTPS, port 443, without userinfo, on a known push-service
+  host. Endpoint strings are never logged.
+- The Matrix push-gateway API is unauthenticated by specification; rely on
+  network isolation, the IP allowlist and Caddy.
+
 ## Limits
 
 - Delivery to real push services requires network access to FCM/Mozilla/Apple.

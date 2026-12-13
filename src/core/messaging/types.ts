@@ -128,6 +128,29 @@ export interface LoginAccountInput {
   password: string;
 }
 
+export interface MatrixDeviceInfo {
+  deviceId: string;
+  displayName?: string;
+  lastSeenIp?: string;
+  lastSeenTs?: number;
+  current: boolean;
+}
+
+export interface VerificationState {
+  status:
+    | "idle"
+    | "requested"
+    | "ready"
+    | "sas"
+    | "confirming"
+    | "done"
+    | "cancelled"
+    | "error";
+  deviceId?: string;
+  emoji?: Array<[string, string]>;
+  error?: string;
+}
+
 export interface AccountCapabilities {
   attachments: boolean;
   voice: boolean;
@@ -145,6 +168,16 @@ export interface MessagingPort {
   configurePreferences?(prefs: { readReceipts: boolean; typingIndicators: boolean }): void;
   enablePush?(): Promise<void>;
   disablePush?(): Promise<void>;
+  listDevices?(): Promise<MatrixDeviceInfo[]>;
+  revokeDevice?(deviceId: string): Promise<void>;
+  startVerification?(deviceId: string): Promise<void>;
+  acceptVerification?(): Promise<void>;
+  getVerificationState?(): VerificationState;
+  subscribeVerification?(listener: (state: VerificationState) => void): () => void;
+  confirmVerification?(): Promise<void>;
+  mismatchVerification?(): void;
+  cancelVerification?(): void;
+  setMuted?(roomId: string, muted: boolean): Promise<void>;
   setTyping?(conversationId: string, typing: boolean): void;
   getDisplayName?(): Promise<string | undefined>;
   getSnapshot(): MessagingSnapshot;

@@ -61,7 +61,7 @@ limitations here and in the review report.
 
 ### Real Synapse + PostgreSQL validation
 
-Executed against Synapse 1.167.0 with PostgreSQL 19 (embedded) and PostgreSQL 17.12:
+Executed against Synapse 1.167.0 with PostgreSQL 17.12:
 
 - Single-use registration token redemption succeeded through the full UIA
   (`m.login.registration_token` + `m.login.dummy`).
@@ -84,7 +84,8 @@ Executed against Synapse 1.167.0 with PostgreSQL 19 (embedded) and PostgreSQL 17
   encrypted event, downloaded, decrypted and rendered on the same and a restored
   device.
 - PostgreSQL 17.12: Synapse 1.167 started, accepted an invitation token,
-  created a room and sent an event.
+  created a room and sent an event. The redundant PostgreSQL 19 instance was
+  removed.
 - Authorization audit: open registration 401 (token flow), guest registration
   403, public directory requires auth, federation endpoint 404 / 8448 closed,
   non-member room read and join both 403, expired token 401.
@@ -97,6 +98,6 @@ Executed against Synapse 1.167.0 with PostgreSQL 19 (embedded) and PostgreSQL 17
 - Docker/Compose startup (Docker is not installed; `sudo` requires a password).
 - Encrypted media and voice upload (no high-level encrypted-upload helper in
   `matrix-js-sdk`; do not add custom crypto).
-- Web push delivery (requires HTTPS, VAPID keys, and a running ntfy gateway).
+- Web push delivery (requires HTTPS, VAPID keys, and the push gateway).
 - SAS device verification and recovery-key restore on a second device.
 - Real-device install, storage eviction, iOS background behavior.

@@ -42,22 +42,6 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  ntfy:
-    image: binwiederhier/ntfy:v2.38.4
-    restart: unless-stopped
-    command: serve --config /etc/ntfy/server.yml
-    environment:
-      NTFY_BASE_URL: https://${PUSH_DOMAIN:?set PUSH_DOMAIN}
-      NTFY_BEHIND_PROXY: "true"
-      NTFY_WEB_PUSH_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?set VAPID_PUBLIC_KEY}
-      NTFY_WEB_PUSH_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?set VAPID_PRIVATE_KEY}
-    volumes:
-      - ./ntfy/server.yml:/etc/ntfy/server.yml:ro
-      - ntfy_cache:/var/cache/ntfy
-    logging:
-      driver: json-file
-      options: { max-size: "10m", max-file: "3" }
-
   push:
     build: ../services/push
     restart: unless-stopped
@@ -77,13 +61,10 @@ services:
     depends_on:
       synapse:
         condition: service_healthy
-      ntfy:
-        condition: service_started
       push:
         condition: service_started
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN}
-      PUSH_DOMAIN: ${PUSH_DOMAIN:?set PUSH_DOMAIN}
       PUSH_GATEWAY_DOMAIN: ${PUSH_GATEWAY_DOMAIN:?set PUSH_GATEWAY_DOMAIN}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -101,6 +82,5 @@ services:
 volumes:
   pgdata:
   synapse_data:
-  ntfy_cache:
   caddy_data:
   caddy_config:

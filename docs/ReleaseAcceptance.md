@@ -7,7 +7,7 @@
 - [ ] Onboarding, conversations, chat, composer, search and settings work.
 - [ ] Simulated mode is visibly labelled everywhere it matters.
 - [ ] No secrets, personal data or real messages in the repository.
-- [ ] Synapse/Caddy/ntfy configuration is present and documented.
+- [ ] Synapse/Caddy/push gateway configuration is present and documented.
 - [ ] Known limitations and unexecuted validation are stated honestly.
 
 ## Family Alpha gate (later, Matrix active)

@@ -4,7 +4,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { SealMark } from "../../components/SealMark";
 import { useApp } from "../../core/settings/AppProvider";
-import { validateLocalpart } from "../../core/matrix/auth";
+import { validateLocalpart } from "../../core/identity/localpart";
 
 export function SignIn() {
   const { onboarded, adapter, completeOnboarding } = useApp();

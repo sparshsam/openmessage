@@ -49,7 +49,7 @@ the web constraints become unacceptable.
 - Settings: appearance, notifications, privacy, storage, recovery, install
 - Local persistence: IndexedDB outbox and timeline stores
 - PWA: manifest, offline shell, update prompt, install prompt
-- Infrastructure: Synapse + PostgreSQL + Caddy + ntfy Compose configuration
+- Infrastructure: Synapse + PostgreSQL + Caddy + Web Push gateway configuration
 - CI: lint, typecheck, tests, build, CodeQL
 
 ## Run locally
@@ -71,7 +71,8 @@ src/core/         domain, ports, Matrix adapter, storage, outbox, design tokens
 src/features/     onboarding, conversations, chat, search, settings
 src/components/   shared shell and primitives
 src/sw.ts         service worker (shell precache + web push)
-infra/            Synapse, PostgreSQL, Caddy, ntfy, backup configuration
+infra/            Synapse, PostgreSQL, Caddy and backup configuration
+services/push/    Minimal Matrix Web Push gateway
 docs/             architecture, design, threat model, deployment, recovery
 ```
 

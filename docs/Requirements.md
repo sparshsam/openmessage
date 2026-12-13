@@ -15,7 +15,7 @@ what is confirmed and what is deferred.
 - Web push with generic payloads; configurable notification privacy.
 - Device registration/revocation; recovery key and documented recovery.
 - Calm, accessible, mobile-first PWA with desktop responsiveness.
-- Self-hostable Synapse/Caddy/ntfy; encrypted backups; documented recovery.
+- Self-hostable Synapse/Caddy/push gateway; encrypted backups; documented recovery.
 
 ## Confirmed constraints
 

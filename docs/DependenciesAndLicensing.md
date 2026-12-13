@@ -3,7 +3,7 @@
 ## Application license
 
 OpenMessage is **MIT** licensed. The app is a PWA using Apache-2.0 client
-libraries; it does not link AGPL client code. Synapse and ntfy are separate
+libraries; it does not link AGPL client code. Synapse and the push gateway are separate
 network services, not distributed as part of the app binary.
 
 ## Primary dependencies
@@ -25,7 +25,7 @@ network services, not distributed as part of the app binary.
 | Component | License |
 |---|---|
 | Synapse | AGPL-3.0-or-later (or Element commercial) |
-| ntfy | Apache-2.0 |
+| web-push (gateway) | MIT |
 | Caddy | Apache-2.0 |
 | PostgreSQL | PostgreSQL License |
 

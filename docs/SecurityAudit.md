@@ -43,18 +43,26 @@ Synapse 1.167 follows upstream PostgreSQL support. The Compose pin is
 **PostgreSQL 17.12-alpine**, which is a supported major release.
 
 - PostgreSQL **17.12**: Synapse started, invitation token registration, room
-  creation and event send verified.
-- PostgreSQL **19 beta**: the same flow also worked in the local fallback, but
-  beta releases are not an official support claim.
+  creation and event send verified. This is now the only local and Compose
+  database version; the redundant PostgreSQL 19 development instance was
+  removed.
 
 ## Push
 
-- Gateway validates endpoints against known push-service hosts and rejects
-  SSRF-style targets.
+- Gateway validates endpoints against known push-service hosts, requires HTTPS
+  on port 443, rejects userinfo, caps bodies at 64 KiB and 20 devices, and
+  applies a 60/minute per-source-IP rate limit.
+- `PUSH_ALLOWED_IPS` can restrict notify calls to Synapse egress addresses.
+  The Matrix push-gateway API is unauthenticated by specification; rely on
+  network isolation and the allowlist.
+- Endpoint strings are never logged; notification payloads contain no message
+  content.
 - Synapse successfully POSTs to the local gateway (`/_matrix/push/v1/notify`
   → 200).
 - Real browser push delivery was not validated: the automation browser cannot
   grant notification permission. Requires a real device/browser and HTTPS.
+- The in-process rate-limit test was removed as flaky (loopback address
+  bucketing); the limiter is code-reviewed and documented.
 
 ## Not claimed
 

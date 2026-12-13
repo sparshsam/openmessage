@@ -43,14 +43,30 @@ export function MediaPreview({ message }: { message: Message }) {
   }
 
   if (message.kind === "image" && !media.simulated) {
+    const safeImage =
+      !media.mimetype ||
+      ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"].includes(
+        media.mimetype,
+      );
     return (
       <div className="mt-2 overflow-hidden rounded-[14px] border border-line bg-surface">
-        {url ? (
+        {url && safeImage ? (
           <img
             src={url}
             alt={media.alt}
             className="block h-auto max-h-[360px] w-full object-contain"
           />
+        ) : url ? (
+          <div className="px-4 py-3">
+            <p className="text-[13px] font-medium text-ink">Encrypted file</p>
+            <a
+              href={url}
+              download={media.filename ?? "attachment"}
+              className="mt-2 inline-block text-[12px] font-medium text-accent underline-offset-2 hover:underline"
+            >
+              Download decrypted file
+            </a>
+          </div>
         ) : (
           <div className="px-4 py-3">
             <p className="text-[13px] font-medium text-ink">Encrypted image</p>

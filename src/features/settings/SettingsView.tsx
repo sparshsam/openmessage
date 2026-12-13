@@ -1,10 +1,14 @@
 import { Check, Copy, Download, KeyRound, RotateCcw, WifiOff } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, buttonStyles } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { Toggle } from "../../components/Toggle";
 import { useApp } from "../../core/settings/AppProvider";
 import type { ThemePreference } from "../../core/settings/types";
+import type {
+  MatrixDeviceInfo,
+  VerificationState,
+} from "../../core/messaging/types";
 import { generateRecoveryKey } from "../../core/utils/format";
 import { InstallCard } from "../install/InstallCard";
 
@@ -25,6 +29,7 @@ export function SettingsView() {
     snapshot,
     adapter,
     resetDemo,
+    signOut,
   } = useApp();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -34,11 +39,80 @@ export function SettingsView() {
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [notificationError, setNotificationError] = useState("");
+  const [devices, setDevices] = useState<MatrixDeviceInfo[]>([]);
+  const [deviceError, setDeviceError] = useState("");
+  const [verification, setVerification] = useState<VerificationState>({ status: "idle" });
+  const [verifyingDevice, setVerifyingDevice] = useState<string | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<MatrixDeviceInfo | null>(null);
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const shownName = nameDraft ?? profile.name;
   const demoRecoveryKey = useMemo(() => generateRecoveryKey(), []);
   const recoveryKey = snapshot.simulated ? demoRecoveryKey : realRecoveryKey;
+
+  useEffect(() => {
+    if (!adapter.listDevices || snapshot.connection !== "online") return;
+    let cancelled = false;
+    void adapter
+      .listDevices()
+      .then((list) => {
+        if (!cancelled) setDevices(list);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setDeviceError(
+            error instanceof Error ? error.message : "Could not load devices.",
+          );
+        }
+      });
+    const unsubscribe = adapter.subscribeVerification?.(setVerification);
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [adapter, snapshot.connection]);
+
+  async function refreshDevices() {
+    try {
+      setDevices((await adapter.listDevices?.()) ?? []);
+      setDeviceError("");
+    } catch (error) {
+      setDeviceError(
+        error instanceof Error ? error.message : "Could not load devices.",
+      );
+    }
+  }
+
+  async function verifyDevice(deviceId: string) {
+    setVerifyingDevice(deviceId);
+    setDeviceError("");
+    try {
+      await adapter.startVerification?.(deviceId);
+    } catch (error) {
+      setDeviceError(
+        error instanceof Error ? error.message : "Could not start verification.",
+      );
+      setVerifyingDevice(null);
+    }
+  }
+
+  async function revokeDevice(deviceId: string) {
+    try {
+      await adapter.revokeDevice?.(deviceId);
+      setRevokeTarget(null);
+      await refreshDevices();
+    } catch (error) {
+      setDeviceError(
+        error instanceof Error ? error.message : "Could not revoke the device.",
+      );
+    }
+  }
+
+  function closeVerification() {
+    adapter.cancelVerification?.();
+    setVerifyingDevice(null);
+  }
 
   async function toggleNotifications(next: boolean) {
     setNotificationError("");
@@ -255,6 +329,62 @@ export function SettingsView() {
         </button>
       </Section>
 
+      <Section title="Devices">
+        <div className="space-y-1 py-2">
+          {devices.length === 0 ? (
+            <p className="text-[13px] leading-relaxed text-secondary">
+              Device list is available when connected to the homeserver.
+            </p>
+          ) : null}
+          {devices.map((device) => (
+            <div
+              key={device.deviceId}
+              className="flex min-h-[64px] items-center justify-between gap-3 border-b border-line py-3"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-[14px] font-medium text-ink">
+                  {device.current ? "This device" : device.displayName || "OpenMessage device"}
+                </p>
+                <p className="mt-0.5 truncate font-mono text-[10px] text-muted">
+                  {device.deviceId}
+                  {device.lastSeenTs
+                    ? ` · seen ${new Date(device.lastSeenTs).toLocaleDateString()}`
+                    : ""}
+                </p>
+              </div>
+              {!device.current ? (
+                <div className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void verifyDevice(device.deviceId)}
+                    className="min-h-9 rounded-full border border-line px-3 text-[12px] font-medium text-ink hover:bg-raised"
+                  >
+                    Verify
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRevokeTarget(device)}
+                    className="min-h-9 rounded-full px-2.5 text-[12px] text-danger hover:bg-danger/10"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ))}
+          {deviceError ? (
+            <p className="py-2 text-[12px] text-danger">{deviceError}</p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setSignOutOpen(true)}
+            className="mt-2 min-h-10 rounded-full px-3 text-[12px] font-medium text-danger hover:bg-danger/10"
+          >
+            Sign out and clear this device
+          </button>
+        </div>
+      </Section>
+
       <Section title="Install and updates">
         <div className="py-3">
           <InstallCard allowDismiss={false} />
@@ -315,6 +445,105 @@ export function SettingsView() {
           </p>
         </div>
       </Section>
+
+      {verifyingDevice ||
+      verification.status === "requested" ||
+      verification.status === "ready" ||
+      verification.status === "sas" ? (
+        <Modal title="Verify a device" onClose={closeVerification}>
+          {verification.status === "sas" ? (
+            <>
+              <p className="text-[14px] leading-relaxed text-secondary">
+                Compare these seven emoji with the other device. Confirm only if
+                every one matches.
+              </p>
+              <div className="mt-4 grid grid-cols-4 gap-3">
+                {(verification.emoji ?? []).map(([emoji, name]) => (
+                  <div key={name} className="text-center">
+                    <span className="text-3xl" aria-hidden="true">{emoji}</span>
+                    <span className="mt-1 block text-[10px] text-muted">{name}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-5 flex flex-wrap justify-end gap-2">
+                <Button variant="ghost" onClick={closeVerification}>Cancel</Button>
+                <Button
+                  variant="danger"
+                  onClick={() => adapter.mismatchVerification?.()}
+                >
+                  They don’t match
+                </Button>
+                <Button onClick={() => void adapter.confirmVerification?.()}>
+                  They match
+                </Button>
+              </div>
+            </>
+          ) : verification.status === "done" ? (
+            <div>
+              <p className="text-[14px] text-ink">Device verified.</p>
+              <Button className="mt-4" onClick={closeVerification}>Close</Button>
+            </div>
+          ) : verification.status === "error" || verification.status === "cancelled" ? (
+            <div>
+              <p className="text-[14px] text-danger">
+                {verification.error ?? "Verification did not complete."}
+              </p>
+              <Button variant="secondary" className="mt-4" onClick={closeVerification}>
+                Close
+              </Button>
+            </div>
+          ) : (
+            <div>
+              <p className="text-[14px] leading-relaxed text-secondary">
+                Confirm the verification request on your other device. Keep both
+                devices nearby.
+              </p>
+              <div className="mt-4 flex justify-end gap-2">
+                <Button variant="ghost" onClick={closeVerification}>
+                  Cancel
+                </Button>
+                <Button onClick={() => void adapter.acceptVerification?.()}>
+                  Accept request
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
+      ) : null}
+
+      {revokeTarget ? (
+        <Modal title="Sign out this device?" onClose={() => setRevokeTarget(null)}>
+          <p className="text-[14px] leading-relaxed text-secondary">
+            {revokeTarget.displayName || revokeTarget.deviceId} will lose its
+            session. It will need to sign in again.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setRevokeTarget(null)}>Keep</Button>
+            <Button
+              variant="danger"
+              onClick={() => void revokeDevice(revokeTarget.deviceId)}
+            >
+              Sign out device
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {signOutOpen ? (
+        <Modal title="Sign out and clear this device?" onClose={() => setSignOutOpen(false)}>
+          <p className="text-[14px] leading-relaxed text-secondary">
+            This revokes this session and removes the encrypted local timeline,
+            outbox and cached media references from this browser. Your key backup
+            remains on the homeserver.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSignOutOpen(false)}>Stay</Button>
+            <Button variant="danger" onClick={() => void signOut()}>
+              Sign out and clear
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
 
       {recoveryOpen ? (
         <Modal title="Recovery key" onClose={() => setRecoveryOpen(false)}>

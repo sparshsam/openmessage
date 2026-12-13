@@ -5,7 +5,7 @@ import { Button } from "../../components/Button";
 import { SealMark } from "../../components/SealMark";
 import { SimulatedBadge } from "../../components/Badges";
 import { useApp } from "../../core/settings/AppProvider";
-import { validateLocalpart } from "../../core/matrix/auth";
+import { validateLocalpart } from "../../core/identity/localpart";
 import { validateInviteToken } from "../../core/identity/invite";
 import { generateRecoveryKey } from "../../core/utils/format";
 import { InstallCard } from "../install/InstallCard";

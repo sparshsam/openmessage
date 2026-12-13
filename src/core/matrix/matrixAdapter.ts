@@ -11,6 +11,7 @@ import type {
   Conversation,
   DeliveryState,
   LoginAccountInput,
+  MatrixDeviceInfo,
   Message,
   MessagingPort,
   MessagingSnapshot,
@@ -20,7 +21,31 @@ import type {
   SendAttachmentInput,
   SendMessageInput,
   Unsubscribe,
+  VerificationState,
 } from "../messaging/types";
+
+interface VerificationLike {
+  phase: number;
+  initiatedByMe: boolean;
+  isSelfVerification: boolean;
+  otherDeviceId?: string;
+  methods: string[];
+  verifier?: {
+    on(event: string, listener: (...args: never[]) => void): void;
+    verify(): Promise<void>;
+  };
+  on(event: string, listener: () => void): void;
+  accept(): Promise<void>;
+  cancel(): Promise<void>;
+  startVerification(method: string): Promise<VerificationLike["verifier"]>;
+}
+
+interface SasLike {
+  sas: { emoji?: Array<[string, string]> };
+  confirm(): Promise<void>;
+  mismatch(): void;
+  cancel(): void;
+}
 
 interface MatrixContent {
   msgtype?: string;
@@ -141,6 +166,11 @@ export class MatrixMessagingAdapter implements MessagingPort {
   private mediaUrls = new Map<string, string>();
   private preferences = { readReceipts: true, typingIndicators: true };
   private forcedOffline = false;
+  private verificationState: VerificationState = { status: "idle" };
+  private verificationListeners = new Set<(state: VerificationState) => void>();
+  private verificationRequest: VerificationLike | null = null;
+  private sasCallbacks: SasLike | null = null;
+  private verifierBound = false;
   private destroyed = false;
   private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -274,6 +304,8 @@ export class MatrixMessagingAdapter implements MessagingPort {
 
   async logout(): Promise<void> {
     this.client?.stopClient();
+    for (const url of this.mediaUrls.values()) URL.revokeObjectURL(url);
+    this.mediaUrls.clear();
     this.client = null;
     this.session = null;
     await clearSession();
@@ -391,6 +423,107 @@ export class MatrixMessagingAdapter implements MessagingPort {
       this.rebuild();
       throw error;
     }
+  }
+
+  async listDevices(): Promise<MatrixDeviceInfo[]> {
+    const client = this.requireClient();
+    const { devices } = await client.getDevices();
+    return devices.map((device) => ({
+      deviceId: device.device_id,
+      displayName: device.display_name ?? undefined,
+      lastSeenIp: device.last_seen_ip ?? undefined,
+      lastSeenTs: device.last_seen_ts ?? undefined,
+      current: device.device_id === this.session?.deviceId,
+    }));
+  }
+
+  async revokeDevice(deviceId: string): Promise<void> {
+    if (deviceId === this.session?.deviceId) {
+      throw new Error("Use sign out to end this device's session.");
+    }
+    await this.requireClient().deleteDevice(deviceId);
+  }
+
+  async startVerification(deviceId: string): Promise<void> {
+    const client = this.requireClient();
+    const crypto = client.getCrypto();
+    const userId = this.session?.userId;
+    if (!crypto || !userId) throw new Error("Encryption is not available.");
+    this.sasCallbacks = null;
+    this.verifierBound = false;
+    const request = (await crypto.requestDeviceVerification(
+      userId,
+      deviceId,
+    )) as unknown as VerificationLike;
+    this.attachVerification(request);
+  }
+
+  async acceptVerification(): Promise<void> {
+    if (!this.verificationRequest) return;
+    try {
+      await this.verificationRequest.accept();
+      await this.updateVerification(this.verificationRequest);
+    } catch (error) {
+      this.setVerificationState({
+        ...this.verificationState,
+        status: "error",
+        error:
+          error instanceof Error ? error.message : "Could not accept verification.",
+      });
+    }
+  }
+
+  getVerificationState(): VerificationState {
+    return this.verificationState;
+  }
+
+  subscribeVerification(
+    listener: (state: VerificationState) => void,
+  ): () => void {
+    this.verificationListeners.add(listener);
+    listener(this.verificationState);
+    return () => this.verificationListeners.delete(listener);
+  }
+
+  async confirmVerification(): Promise<void> {
+    if (!this.sasCallbacks) return;
+    this.setVerificationState({ ...this.verificationState, status: "confirming" });
+    await this.sasCallbacks.confirm();
+  }
+
+  mismatchVerification(): void {
+    this.sasCallbacks?.mismatch();
+    this.setVerificationState({
+      ...this.verificationState,
+      status: "cancelled",
+      error: "The emoji did not match.",
+    });
+  }
+
+  cancelVerification(): void {
+    this.sasCallbacks?.cancel();
+    void this.verificationRequest?.cancel();
+    this.setVerificationState({ ...this.verificationState, status: "cancelled" });
+  }
+
+  async setMuted(roomId: string, muted: boolean): Promise<void> {
+    const client = this.requireClient();
+    const ruleId = `openmessage-mute-${Math.abs(
+      Array.from(roomId).reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) | 0, 0),
+    )}`;
+    if (muted) {
+      await client.addPushRule("global", "room" as never, ruleId, {
+        actions: ["dont_notify"],
+        conditions: [{ kind: "event_match", key: "room_id", pattern: roomId }],
+      } as never);
+    } else {
+      try {
+        await client.deletePushRule("global", "room" as never, ruleId);
+      } catch {
+        // The rule may already be absent.
+      }
+    }
+    this.rebuild();
   }
 
   async enablePush(): Promise<void> {
@@ -685,6 +818,13 @@ export class MatrixMessagingAdapter implements MessagingPort {
     client.on(sdk.RoomEvent.Name, () => this.scheduleRebuild());
     client.on(sdk.RoomEvent.MyMembership, () => this.scheduleRebuild());
     client.on(sdk.RoomEvent.Redaction, () => this.scheduleRebuild());
+    (
+      client as unknown as {
+        on(event: string, listener: (request: unknown) => void): void;
+      }
+    ).on("crypto.verificationRequestReceived", (request) => {
+      this.handleIncomingVerification(request as VerificationLike);
+    });
 
     await store.startup();
     await client.startClient({ initialSyncLimit: 30, lazyLoadMembers: true });
@@ -799,7 +939,7 @@ export class MatrixMessagingAdapter implements MessagingPort {
       lastMessage: last?.deleted ? "Message deleted" : last?.body ?? "No messages yet",
       lastAt: last?.timestamp ?? new Date(0).toISOString(),
       unread: room.getUnreadNotificationCount(),
-      muted: false,
+      muted: this.isRoomMuted(room.roomId),
       tone: room.name ? toneFor(room.roomId) : others[0]?.tone ?? toneFor(room.roomId),
     };
   }
@@ -926,6 +1066,116 @@ export class MatrixMessagingAdapter implements MessagingPort {
     });
     if (!response.ok) throw new Error(`Media download failed: ${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
+  }
+
+  private isRoomMuted(roomId: string): boolean {
+    const rules = (this.client?.pushRules as {
+      global?: { room?: Array<{ actions: string[]; conditions?: Array<{ kind: string; key?: string; pattern?: string }> }> };
+    } | undefined)?.global?.room;
+    return Boolean(
+      rules?.some(
+        (rule) =>
+          rule.actions.includes("dont_notify") &&
+          rule.conditions?.some(
+            (condition) =>
+              condition.kind === "event_match" &&
+              condition.key === "room_id" &&
+              condition.pattern === roomId,
+          ),
+      ),
+    );
+  }
+
+  private setVerificationState(state: VerificationState): void {
+    this.verificationState = state;
+    for (const listener of this.verificationListeners) listener(state);
+  }
+
+  private async handleIncomingVerification(
+    request: VerificationLike,
+  ): Promise<void> {
+    if (!request.isSelfVerification) return;
+    this.attachVerification(request);
+    try {
+      if (request.phase === 2) await request.accept();
+    } catch (error) {
+      this.setVerificationState({
+        status: "error",
+        deviceId: request.otherDeviceId,
+        error: error instanceof Error ? error.message : "Verification failed.",
+      });
+    }
+  }
+
+  private attachVerification(request: VerificationLike): void {
+    this.verificationRequest = request;
+    this.verifierBound = false;
+    this.sasCallbacks = null;
+    const update = () => void this.updateVerification(request);
+    request.on("change", update);
+    update();
+  }
+
+  private async updateVerification(request: VerificationLike): Promise<void> {
+    const deviceId = request.otherDeviceId;
+    if (request.phase === 6) {
+      this.setVerificationState({ status: "done", deviceId });
+      return;
+    }
+    if (request.phase === 5) {
+      this.setVerificationState({ status: "cancelled", deviceId });
+      return;
+    }
+    if (request.phase === 2) {
+      this.setVerificationState({ status: "requested", deviceId });
+      return;
+    }
+    if (request.phase === 3) {
+      this.setVerificationState({ status: "ready", deviceId });
+      if (
+        request.initiatedByMe &&
+        !this.verifierBound &&
+        request.methods.includes("m.sas.v1")
+      ) {
+        try {
+          const verifier = await request.startVerification("m.sas.v1");
+          this.bindVerifier(verifier);
+        } catch (error) {
+          this.setVerificationState({
+            status: "error",
+            deviceId,
+            error: error instanceof Error ? error.message : "Could not start SAS.",
+          });
+        }
+      }
+      return;
+    }
+    if (request.phase === 4 && request.verifier && !this.verifierBound) {
+      this.bindVerifier(request.verifier);
+    }
+  }
+
+  private bindVerifier(verifier: VerificationLike["verifier"]): void {
+    if (!verifier || this.verifierBound) return;
+    this.verifierBound = true;
+    verifier.on("show_sas", (sas: unknown) => {
+      this.sasCallbacks = sas as SasLike;
+      this.setVerificationState({
+        ...this.verificationState,
+        status: "sas",
+        emoji: this.sasCallbacks.sas.emoji ?? [],
+      });
+    });
+    verifier.on("cancel", () => {
+      this.setVerificationState({ ...this.verificationState, status: "cancelled" });
+    });
+    void verifier.verify().catch((error: unknown) => {
+      this.setVerificationState({
+        ...this.verificationState,
+        status: "error",
+        error: error instanceof Error ? error.message : "Verification failed.",
+      });
+    });
   }
 
   private findEvent(

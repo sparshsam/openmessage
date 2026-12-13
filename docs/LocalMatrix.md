@@ -2,8 +2,8 @@
 
 Docker is not installed in the authoring environment and `sudo` requires a
 password, so the Compose stack cannot be started here. The PWA was validated
-against a real Synapse 1.167 + PostgreSQL 19 stack using an embedded PostgreSQL
-process and a `uv` Python environment. This is a development fallback, not a
+against a real Synapse 1.167 + PostgreSQL 17.12 stack using an embedded
+PostgreSQL process and a `uv` Python environment. This is a development fallback, not a
 replacement for the production Compose configuration.
 
 ## Prerequisites
@@ -21,8 +21,9 @@ uv venv --python /usr/bin/python3.12 .venv-synapse
 uv pip install --python .venv-synapse/bin/python \
   'matrix-synapse==1.167.0' psycopg2-binary pyyaml
 
-# Embedded PostgreSQL (port 55432)
+# Embedded PostgreSQL 17.12 (port 55433)
 cd infra/local && npm install && LOCAL_PG_PASSWORD='<local-db-password>' node postgres.mjs
+# defaults: data/pg17, port 55433
 
 # Generate the local homeserver config once, then patch database/listeners.
 # The generated file is gitignored because it contains local secrets.
@@ -34,8 +35,9 @@ cd infra/local && npm install && LOCAL_PG_PASSWORD='<local-db-password>' node po
   --config-path infra/local/homeserver.yaml
 ```
 
-The local database uses `allow_unsafe_locale: true` because the embedded
-cluster is `C.UTF-8`; this is local-only and must not be copied to production.
+The local database uses PostgreSQL 17.12 and `allow_unsafe_locale: true` because
+the embedded cluster is `C.UTF-8`; this is local-only and must not be copied to
+production. The redundant PostgreSQL 19 development instance has been removed.
 
 ## Invitation and validation
 
