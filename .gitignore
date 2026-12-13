@@ -15,3 +15,12 @@ infra/.env
 infra/synapse/homeserver.generated.yaml
 backups/
 assets/lighthouse/
+.venv-synapse/
+infra/local/node_modules/
+infra/local/data/
+infra/local/homeserver.yaml
+infra/local/*.signing.key
+infra/local/*.log.config
+homeserver.log
+homeserver.pid
+media_store/

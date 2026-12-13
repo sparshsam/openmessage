@@ -1,0 +1,11 @@
+{
+  "name": "openmessage-local-infra",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "embedded-postgres": "^19.0.0-beta.20"
+  },
+  "allowScripts": {
+    "@embedded-postgres/linux-x64@19.0.0-beta.20": true
+  }
+}
