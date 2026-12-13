@@ -1,0 +1,87 @@
+<p align="center">
+  <img src="public/icons/icon-192.png" width="88" height="88" alt="OpenMessage">
+</p>
+
+<h1 align="center">OpenMessage</h1>
+<p align="center"><strong>Private, invitation-only messaging for the people who matter.</strong></p>
+<p align="center">A mobile-first, installable PWA in the Kovina Open Collection.</p>
+
+<p align="center">
+  <a href="docs/Architecture.md">Architecture</a> ·
+  <a href="docs/Development.md">Development</a> ·
+  <a href="docs/Deployment.md">Deployment</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+---
+
+## Preview
+
+| Mobile · dark | Mobile · light | Desktop · dark |
+|---|---|---|
+| ![Mobile dark](assets/screenshots/chats-mobile-dark.png) | ![Mobile light](assets/screenshots/chats-mobile-light.png) | ![Desktop dark](assets/screenshots/home-desktop-dark.png) |
+
+More screenshots are in [`assets/screenshots/`](assets/screenshots).
+
+> **Status: v0.1.0 scaffold, simulated mode.** The interface, domain boundaries,
+> local persistence and PWA shell are implemented. Matrix/Synapse wiring is
+> configured but not yet active. Everything labelled **Simulated** is synthetic;
+> no messages are encrypted or transmitted. Do not use it for private
+> conversations yet.
+
+## What this is
+
+OpenMessage is a private family messaging client built on Matrix and Synapse.
+Membership is invitation-only. Message content is designed to be end-to-end
+encrypted, with offline reading, queued composition, recovery keys and web push.
+
+The Family Alpha is a **mobile-first PWA**: install it from the browser, open it
+from the home screen, and use the same homeserver later from a native client if
+the web constraints become unacceptable.
+
+## Current scaffold
+
+- Onboarding: install guidance, invitation token, profile, recovery key
+- Conversations: family group and direct messages
+- Chat: message grouping, replies, reactions, delivery states, media and voice previews
+- Composer: offline queue, retry, simulated delivery
+- Settings: appearance, notifications, privacy, storage, recovery, install
+- Local persistence: IndexedDB outbox and timeline stores
+- PWA: manifest, offline shell, update prompt, install prompt
+- Infrastructure: Synapse + PostgreSQL + Caddy + ntfy Compose configuration
+- CI: lint, typecheck, tests, build, CodeQL
+
+## Run locally
+
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm run check        # lint + typecheck + tests + build
+npm run preview      # production PWA build at http://localhost:4173
+```
+
+`VITE_MESSAGING_MODE=simulated` is the default. The Matrix adapter is present but
+inactive until a homeserver is configured.
+
+## Structure
+
+```
+src/core/         domain, ports, Matrix adapter, storage, outbox, design tokens
+src/features/     onboarding, conversations, chat, search, settings
+src/components/   shared shell and primitives
+src/sw.ts         service worker (shell precache + web push)
+infra/            Synapse, PostgreSQL, Caddy, ntfy, backup configuration
+docs/             architecture, design, threat model, deployment, recovery
+```
+
+## Security
+
+No credentials, personal data or production messages belong in this repository.
+See [SECURITY.md](SECURITY.md) and [docs/ThreatModel.md](docs/ThreatModel.md).
+
+This project has not been independently security-audited. Do not describe it as
+audited.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

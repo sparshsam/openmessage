@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+dev-dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+.idea/
+.vscode/
+*.log
+infra/.env
+infra/synapse/homeserver.generated.yaml
+backups/
+assets/lighthouse/
