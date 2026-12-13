@@ -163,7 +163,7 @@ export function Onboarding() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas px-6 pb-8 pt-8 sm:px-8">
+    <main className="flex min-h-dvh flex-col bg-canvas px-6 pb-8 pt-8 sm:px-8">
       <div className="mx-auto flex w-full max-w-md items-center justify-between">
         <span className="flex items-baseline gap-1.5">
           <span className="text-[15px] font-black tracking-[-0.05em] text-ink">
@@ -297,7 +297,7 @@ export function Onboarding() {
             : "Synthetic setup. No account is created and no messages are encrypted."}
         </p>
       </div>
-    </div>
+    </main>
   );
 }
 
