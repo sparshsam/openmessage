@@ -52,6 +52,7 @@ limitations here and in the review report.
 - `npm run check`: **exit 0** — ESLint clean, TypeScript clean, **55 tests in 13 files passing**, production PWA build passing.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Lighthouse (mobile, `/chats`, simulated mode): **Accessibility 100**, **Best Practices 100**, SEO 63 (intentional `noindex`), CLS 0.074.
+- Lighthouse (mobile, real encrypted room): **Accessibility 100**, **Best Practices 100**, SEO 63 (intentional `noindex`).
 - Added regression tests for white-on-green interaction tokens (base, hover,
   active, focus) in both themes.
 
