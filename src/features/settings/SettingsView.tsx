@@ -143,7 +143,11 @@ export function SettingsView() {
       <Section title="Notifications and privacy">
         <Toggle
           label="Notifications"
-          description="Off until you enable them. In the Matrix build this asks for web push permission."
+          description={
+            snapshot.simulated
+              ? "Off until you enable them. In the Matrix build this asks for web push permission."
+              : "Off until you enable them. Web push registration is not enabled in this increment."
+          }
           checked={settings.notifications}
           onChange={(notifications) => updateSettings({ notifications })}
         />

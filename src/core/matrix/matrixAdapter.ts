@@ -689,8 +689,8 @@ export class MatrixMessagingAdapter implements MessagingPort {
         state: deliveryFor(event, mine, room, me),
         mine,
         kind,
-        reactions,
-        edited: Boolean(replacement) || undefined,
+        reactions: deleted ? [] : reactions,
+        edited: deleted ? undefined : Boolean(replacement) || undefined,
         deleted: deleted || undefined,
         media,
       });
