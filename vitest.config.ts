@@ -7,6 +7,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    exclude: ["services/**", "infra/**", "node_modules/**", "dist/**"],
     restoreMocks: true,
   },
 });

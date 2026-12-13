@@ -1,6 +1,6 @@
 import { Check, ChevronLeft, Copy, KeyRound, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { SealMark } from "../../components/SealMark";
 import { SimulatedBadge } from "../../components/Badges";
@@ -444,7 +444,14 @@ function Invite({
         >
           Use the demo invitation
         </button>
-      ) : null}
+      ) : (
+        <Link
+          to="/signin"
+          className="mt-4 block text-center text-[12px] text-muted hover:text-ink"
+        >
+          Already have an account? Sign in
+        </Link>
+      )}
     </>
   );
 }

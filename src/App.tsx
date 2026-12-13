@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { AppProvider } from "./core/settings/AppProvider";
+import { SignIn } from "./features/auth/SignIn";
 import { ChatView } from "./features/chat/ChatView";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { SearchView } from "./features/search/SearchView";
@@ -14,6 +15,7 @@ export default function App() {
       <AppProvider>
         <Routes>
           <Route path="/onboarding" element={<Onboarding />} />
+          <Route path="/signin" element={<SignIn />} />
           <Route element={<ShellLayout />}>
             <Route path="/" element={<Navigate to="/chats" replace />} />
             <Route path="/chats" element={<ChatsIndex />} />

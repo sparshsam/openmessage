@@ -25,9 +25,10 @@ More screenshots are in [`assets/screenshots/`](assets/screenshots).
 
 > **Status: v0.1.0.** Simulated mode is the default for UI development. Set
 > `VITE_MESSAGING_MODE=matrix` and `VITE_MATRIX_HOMESERVER_URL` to use the real
-> Matrix adapter: invitation-only registration, E2EE text, replies, reactions,
-> edits, deletion and recovery-key setup. Encrypted media/voice, web push, SAS
-> verification and recovery restore are not implemented yet.
+> Matrix adapter: invitation-only registration, sign-in, E2EE text and encrypted
+> attachments/voice, replies, reactions, edits, deletion, room invites, recovery
+> setup/restore and Web Push pusher registration. SAS device verification and
+> real-device push delivery remain. See [KnownLimitations.md](docs/KnownLimitations.md).
 
 ## What this is
 

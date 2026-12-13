@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { decryptJson, encryptJson } from "../storage/secureStore";
 
 export type OutboxState = "pending" | "failed";
 
@@ -19,10 +20,18 @@ export interface EnqueueInput {
   createdAt: string;
 }
 
+interface StoredOutbox {
+  id: string;
+  createdAt: string;
+  payload: string;
+}
+
+type OutboxValue = OutboxItem | StoredOutbox;
+
 interface OutboxSchema extends DBSchema {
   outbox: {
     key: string;
-    value: OutboxItem;
+    value: OutboxValue;
     indexes: { "by-created": string };
   };
 }
@@ -45,15 +54,30 @@ export class OutboxStore {
     if (existing) return;
 
     await database.add("outbox", {
-      ...input,
-      state: "pending",
-      attempts: 0,
+      id: input.id,
+      createdAt: input.createdAt,
+      payload: await encryptJson({
+        ...input,
+        state: "pending",
+        attempts: 0,
+      } satisfies OutboxItem),
     });
   }
 
   async list(): Promise<OutboxItem[]> {
     const database = await this.db;
-    return database.getAllFromIndex("outbox", "by-created");
+    const stored = await database.getAllFromIndex("outbox", "by-created");
+    return Promise.all(
+      stored.map(async (value) => {
+        if ("payload" in value) return decryptJson<OutboxItem>(value.payload);
+        await database.put("outbox", {
+          id: value.id,
+          createdAt: value.createdAt,
+          payload: await encryptJson(value),
+        });
+        return value;
+      }),
+    );
   }
 
   async markAttempt(
@@ -62,14 +86,20 @@ export class OutboxStore {
     lastError?: string,
   ): Promise<void> {
     const database = await this.db;
-    const item = await database.get("outbox", id);
-    if (!item) return;
+    const value = await database.get("outbox", id);
+    if (!value) return;
+    const item =
+      "payload" in value ? await decryptJson<OutboxItem>(value.payload) : value;
 
     await database.put("outbox", {
-      ...item,
-      state,
-      attempts: item.attempts + 1,
-      lastError,
+      id: item.id,
+      createdAt: item.createdAt,
+      payload: await encryptJson({
+        ...item,
+        state,
+        attempts: item.attempts + 1,
+        lastError,
+      } satisfies OutboxItem),
     });
   }
 

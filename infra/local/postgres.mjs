@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import EmbeddedPostgres from "embedded-postgres";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const databaseDir = join(root, "data/pg");
+const databaseDir = join(root, process.env.LOCAL_PG_DIR ?? "data/pg");
 const port = Number(process.env.LOCAL_PG_PORT ?? 55432);
 const user = process.env.LOCAL_PG_USER ?? "synapse";
 const password = process.env.LOCAL_PG_PASSWORD;

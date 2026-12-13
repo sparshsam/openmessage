@@ -46,3 +46,7 @@
 {$PUSH_DOMAIN} {
 	reverse_proxy ntfy:80
 }
+
+{$PUSH_GATEWAY_DOMAIN} {
+	reverse_proxy push:2586
+}

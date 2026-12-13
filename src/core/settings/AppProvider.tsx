@@ -117,6 +117,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [adapter, setProfile],
   );
 
+  useEffect(() => {
+    adapter.configurePreferences?.({
+      readReceipts: settings.readReceipts,
+      typingIndicators: settings.typingIndicators,
+    });
+  }, [adapter, settings.readReceipts, settings.typingIndicators]);
+
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
       setSettings((previous) => ({ ...previous, ...patch }));

@@ -8,11 +8,13 @@ function renderComposer(onSend = vi.fn()) {
   render(
     <AppProvider>
       <Composer
+        conversationId="family"
         conversationName="The Family Table"
         replyTo={null}
         onCancelReply={vi.fn()}
         onSend={onSend}
         onSendAttachment={vi.fn()}
+        realAttachments={false}
         offline={false}
       />
     </AppProvider>,
@@ -46,17 +48,19 @@ describe("Composer", () => {
     render(
       <AppProvider>
         <Composer
-          conversationName="The Family Table"
+          conversationId="family"
+        conversationName="The Family Table"
           replyTo={null}
           onCancelReply={vi.fn()}
           onSend={vi.fn()}
           onSendAttachment={vi.fn()}
+          realAttachments={false}
           offline
         />
       </AppProvider>,
     );
 
-    expect(screen.getByText(/Messages are saved on this device/)).toBeVisible();
+    expect(screen.getByText(/saved on this device/)).toBeVisible();
   });
 
   it("offers a voice note when the composer is empty", () => {

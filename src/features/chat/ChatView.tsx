@@ -19,6 +19,7 @@ export function ChatView() {
     message: Message;
   } | null>(null);
   const [joining, setJoining] = useState(false);
+  const [attachmentError, setAttachmentError] = useState("");
   const replyTo =
     reply?.conversationId === conversationId ? reply.message : null;
 
@@ -45,11 +46,42 @@ export function ChatView() {
   }
 
   function send(body: string) {
-    void adapter.sendMessage({
-      conversationId,
-      body,
-      replyToId: replyTo?.id,
-    });
+    setAttachmentError("");
+    void adapter
+      .sendMessage({
+        conversationId,
+        body,
+        replyToId: replyTo?.id,
+      })
+      .catch((error: unknown) => {
+        setAttachmentError(
+          error instanceof Error ? error.message : "Message could not be sent.",
+        );
+      });
+    setReply(null);
+  }
+
+  function sendFile(
+    file: File,
+    kind: "image" | "file" | "voice",
+    durationSeconds?: number,
+  ) {
+    if (!adapter.sendAttachment) return;
+    setAttachmentError("");
+    void adapter
+      .sendAttachment({
+        conversationId,
+        file,
+        filename: file.name || (kind === "voice" ? "voice-note.webm" : "attachment"),
+        kind,
+        durationSeconds,
+        replyToId: replyTo?.id,
+      })
+      .catch((error: unknown) => {
+        setAttachmentError(
+          error instanceof Error ? error.message : "Attachment send failed.",
+        );
+      });
     setReply(null);
   }
 
@@ -141,12 +173,20 @@ export function ChatView() {
           onDelete={(message) => void adapter.deleteMessage(message.id)}
         />
       </div>
+      {attachmentError ? (
+        <p className="mx-auto w-full max-w-[820px] px-4 text-[11px] text-danger">
+          {attachmentError}
+        </p>
+      ) : null}
       <Composer
+        conversationId={conversation.id}
         conversationName={conversation.name}
         replyTo={replyTo}
         onCancelReply={() => setReply(null)}
         onSend={send}
         onSendAttachment={sendAttachment}
+        onSendFile={sendFile}
+        realAttachments={Boolean(adapter.sendAttachment)}
         offline={snapshot.connection === "offline"}
       />
     </div>

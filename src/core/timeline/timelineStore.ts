@@ -1,10 +1,20 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { Message } from "../messaging/types";
+import { decryptJson, encryptJson } from "../storage/secureStore";
+
+interface StoredMessage {
+  id: string;
+  conversationId: string;
+  timestamp: string;
+  payload: string;
+}
+
+type TimelineValue = Message | StoredMessage;
 
 interface TimelineSchema extends DBSchema {
   messages: {
     key: string;
-    value: Message;
+    value: TimelineValue;
     indexes: { "by-conversation": string };
   };
 }
@@ -25,17 +35,38 @@ export class TimelineStore {
 
   async putMany(messages: Message[]): Promise<void> {
     const database = await this.db;
+    const encrypted = await Promise.all(
+      messages.map(async (message) => ({
+        id: message.id,
+        conversationId: message.conversationId,
+        timestamp: message.timestamp,
+        payload: await encryptJson(message),
+      })),
+    );
     const transaction = database.transaction("messages", "readwrite");
-    await Promise.all(messages.map((message) => transaction.store.put(message)));
+    await Promise.all(encrypted.map((value) => transaction.store.put(value)));
     await transaction.done;
   }
 
   async list(conversationId: string, limit = 50): Promise<Message[]> {
     const database = await this.db;
-    const messages = await database.getAllFromIndex(
+    const stored = await database.getAllFromIndex(
       "messages",
       "by-conversation",
       conversationId,
+    );
+    const messages = await Promise.all(
+      stored.map(async (value) => {
+        if ("payload" in value) return decryptJson<Message>(value.payload);
+        // Migrate a pre-encryption timeline row in place.
+        await database.put("messages", {
+          id: value.id,
+          conversationId: value.conversationId,
+          timestamp: value.timestamp,
+          payload: await encryptJson(value),
+        });
+        return value;
+      }),
     );
 
     return messages

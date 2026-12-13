@@ -24,3 +24,8 @@ infra/local/*.log.config
 homeserver.log
 homeserver.pid
 media_store/
+services/push/node_modules/
+services/push/.env
+infra/local/homeserver-pg17.yaml
+infra/local/homeserver-*.pid
+infra/local/data17/

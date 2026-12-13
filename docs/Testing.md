@@ -49,16 +49,19 @@ limitations here and in the review report.
 
 ### Automated
 
-- `npm run check`: **exit 0** — ESLint clean, TypeScript clean, **55 tests in 13 files passing**, production PWA build passing.
+- `npm run check`: **exit 0** — ESLint clean, TypeScript clean, **61 app tests in 15 files passing**, production PWA build passing.
+- Push gateway: `npm test` in `services/push` — **2 tests passing** (health, invalid-endpoint rejection).
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Lighthouse (mobile, `/chats`, simulated mode): **Accessibility 100**, **Best Practices 100**, SEO 63 (intentional `noindex`), CLS 0.074.
 - Lighthouse (mobile, real encrypted room): **Accessibility 100**, **Best Practices 100**, SEO 63 (intentional `noindex`).
 - Added regression tests for white-on-green interaction tokens (base, hover,
   active, focus) in both themes.
+- Added Matrix encrypted-file v2 round-trip and tamper-rejection tests, plus
+  encrypted local storage round-trip/tamper tests.
 
 ### Real Synapse + PostgreSQL validation
 
-Executed against Synapse 1.167.0 with PostgreSQL 19 (embedded local process):
+Executed against Synapse 1.167.0 with PostgreSQL 19 (embedded) and PostgreSQL 17.12:
 
 - Single-use registration token redemption succeeded through the full UIA
   (`m.login.registration_token` + `m.login.dummy`).
@@ -72,7 +75,22 @@ Executed against Synapse 1.167.0 with PostgreSQL 19 (embedded local process):
 - Replies, reactions, edits and deletions round-tripped through Matrix events.
 - Recovery setup created secret storage, cross-signing and a recovery key; the
   settings surface recognizes that recovery is already configured.
-- Offline queueing and the simulated adapter remain covered by unit/UI tests.
+- Offline queueing: a message queued while offline survived a full reload,
+  flushed on reconnect, and reached `Delivered` without duplication.
+- Existing-account sign-in and recovery restoration: a fresh browser context
+  signed in with username/passphrase, restored the key backup with the recovery
+  key, and decrypted old text and encrypted media.
+- Encrypted attachment: a PNG was encrypted client-side, uploaded, stored as an
+  encrypted event, downloaded, decrypted and rendered on the same and a restored
+  device.
+- PostgreSQL 17.12: Synapse 1.167 started, accepted an invitation token,
+  created a room and sent an event.
+- Authorization audit: open registration 401 (token flow), guest registration
+  403, public directory requires auth, federation endpoint 404 / 8448 closed,
+  non-member room read and join both 403, expired token 401.
+- Web Push gateway: `/health` and invalid-endpoint rejection pass; Synapse POSTs
+  to the gateway and receives 200. Real browser push delivery was not validated
+  because the automation browser cannot grant notification permission.
 
 ### Not executed
 

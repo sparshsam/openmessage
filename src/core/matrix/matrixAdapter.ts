@@ -1,4 +1,6 @@
 import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
+import { decryptFile, encryptFile, type EncryptedFileRef } from "./encryptedMedia";
+import { subscribeToWebPush } from "../push/webPush";
 import { loginWithPassword, registerWithToken, setDisplayName } from "./auth";
 import type { MatrixSession } from "./session";
 import { clearSession, loadSession, saveSession } from "./session";
@@ -15,6 +17,7 @@ import type {
   Person,
   RegisterAccountInput,
   SearchResult,
+  SendAttachmentInput,
   SendMessageInput,
   Unsubscribe,
 } from "../messaging/types";
@@ -24,7 +27,8 @@ interface MatrixContent {
   body?: string;
   url?: string;
   filename?: string;
-  info?: { duration?: number; w?: number; h?: number; mimetype?: string };
+  info?: { duration?: number; w?: number; h?: number; mimetype?: string; size?: number };
+  file?: EncryptedFileRef;
   redacts?: string;
   "m.relates_to"?: {
     rel_type?: string;
@@ -112,8 +116,8 @@ async function sendRaw(
 
 export class MatrixMessagingAdapter implements MessagingPort {
   readonly capabilities: AccountCapabilities = {
-    attachments: false,
-    voice: false,
+    attachments: true,
+    voice: true,
     push: false,
     recovery: true,
     deviceVerification: false,
@@ -134,6 +138,9 @@ export class MatrixMessagingAdapter implements MessagingPort {
   private readonly timeline = new TimelineStore();
   private readonly outbox = new OutboxStore();
   private initialized = false;
+  private mediaUrls = new Map<string, string>();
+  private preferences = { readReceipts: true, typingIndicators: true };
+  private forcedOffline = false;
   private destroyed = false;
   private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -147,6 +154,32 @@ export class MatrixMessagingAdapter implements MessagingPort {
 
   async hasRecovery(): Promise<boolean> {
     return (await this.client?.getCrypto()?.isSecretStorageReady()) ?? false;
+  }
+
+  async hasAccountRecovery(): Promise<boolean> {
+    const keyId = await this.client?.secretStorage.getDefaultKeyId();
+    return Boolean(keyId);
+  }
+
+  async restoreRecoveryKey(recoveryKey: string): Promise<void> {
+    const client = this.requireClient();
+    const crypto = client.getCrypto();
+    if (!crypto) throw new Error("Encryption is not initialised on this device.");
+    const keyId = await client.secretStorage.getDefaultKeyId();
+    if (!keyId) throw new Error("No key backup is configured for this account.");
+
+    const { decodeRecoveryKey } = await import(
+      "matrix-js-sdk/lib/crypto-api/recovery-key.js"
+    );
+    const key = decodeRecoveryKey(recoveryKey.replace(/\s+/g, " ").trim());
+    this.cachedSecretStorageKeyId = keyId;
+    this.cachedSecretStorageKey = key;
+
+    await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
+    const check = await crypto.checkKeyBackupAndEnable();
+    if (!check) throw new Error("No server-side key backup was found.");
+    await crypto.restoreKeyBackup();
+    this.rebuild();
   }
 
   async getDisplayName(): Promise<string | undefined> {
@@ -171,6 +204,7 @@ export class MatrixMessagingAdapter implements MessagingPort {
   };
 
   setOnline(online: boolean): void {
+    this.forcedOffline = !online;
     this.snapshot = {
       ...this.snapshot,
       connection: online ? "online" : "offline",
@@ -359,6 +393,129 @@ export class MatrixMessagingAdapter implements MessagingPort {
     }
   }
 
+  async enablePush(): Promise<void> {
+    const gateway = import.meta.env.VITE_PUSH_GATEWAY_URL;
+    const vapid = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY;
+    if (!gateway || !vapid) {
+      throw new Error("Push is not configured in this build.");
+    }
+    const subscription = await subscribeToWebPush(vapid);
+    if (!subscription || !this.session) {
+      throw new Error("Notification permission was not granted.");
+    }
+    const response = await fetch(
+      `${this.baseUrl}/_matrix/client/v3/pushers/set`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.session.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          pushkey: subscription.endpoint,
+          kind: "http",
+          app_id: "org.kovina.openmessage",
+          app_display_name: "OpenMessage",
+          device_display_name: "OpenMessage PWA",
+          lang: "en",
+          data: {
+            url: gateway.replace(/\/$/, "").endsWith("/_matrix/push/v1/notify")
+              ? gateway.replace(/\/$/, "")
+              : `${gateway.replace(/\/$/, "")}/_matrix/push/v1/notify`,
+            format: "event_id_only",
+            endpoint: subscription.endpoint,
+            keys: subscription.keys,
+          },
+        }),
+      },
+    );
+    if (!response.ok) {
+      throw new Error("The homeserver rejected the push registration.");
+    }
+  }
+
+  async disablePush(): Promise<void> {
+    if (!this.session) return;
+    const response = await fetch(`${this.baseUrl}/_matrix/client/v3/pushers`, {
+      headers: { Authorization: `Bearer ${this.session.accessToken}` },
+    });
+    if (!response.ok) return;
+    const data = (await response.json()) as {
+      pushers?: Array<{ app_id: string; pushkey: string }>;
+    };
+    for (const pusher of data.pushers ?? []) {
+      if (pusher.app_id !== "org.kovina.openmessage") continue;
+      await fetch(
+        `${this.baseUrl}/_matrix/client/v3/pushers/${encodeURIComponent(pusher.app_id)}/${encodeURIComponent(pusher.pushkey)}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${this.session.accessToken}` },
+        },
+      );
+    }
+  }
+
+  async sendAttachment(input: SendAttachmentInput): Promise<void> {
+    if (this.snapshot.connection !== "online") {
+      throw new Error("Reconnect before sending an attachment.");
+    }
+    const client = this.requireClient();
+    const payload = await encryptFile(input.file);
+    const upload = await client.uploadContent(
+      new Blob([payload.ciphertext], { type: "application/octet-stream" }),
+      { type: "application/octet-stream", includeFilename: false },
+    );
+    const msgtype =
+      input.kind === "image" ? "m.image" : input.kind === "voice" ? "m.audio" : "m.file";
+    const content: Record<string, unknown> = {
+      msgtype,
+      body: input.filename,
+      info: {
+        mimetype: payload.mimetype,
+        size: payload.size,
+        ...(input.kind === "voice" && input.durationSeconds
+          ? { duration: Math.round(input.durationSeconds * 1000) }
+          : {}),
+      },
+      file: { ...payload.file, url: upload.content_uri },
+      ...(input.kind === "voice" ? { "org.matrix.msc3245.voice": {} } : {}),
+    };
+    if (input.replyToId) {
+      content["m.relates_to"] = {
+        rel_type: "m.in_reply_to",
+        event_id: input.replyToId,
+      };
+    }
+    await sendRaw(client, input.conversationId, "m.room.message", content);
+    this.rebuild();
+  }
+
+  async loadMedia(messageId: string): Promise<string | null> {
+    const cached = this.mediaUrls.get(messageId);
+    if (cached) return cached;
+    const target = this.findEvent(messageId);
+    if (!target || !this.session) return null;
+    const content = target.event.getContent<MatrixContent>();
+    const source = content.file?.url ?? content.url;
+    if (!source) return null;
+
+    try {
+      let bytes = await this.fetchMedia(source);
+      if (content.file) {
+        bytes = await decryptFile(content.file, bytes);
+      }
+      const blob = new Blob([bytes], {
+        type: content.info?.mimetype ?? "application/octet-stream",
+      });
+      const objectUrl = URL.createObjectURL(blob);
+      this.mediaUrls.set(messageId, objectUrl);
+      return objectUrl;
+    } catch (error) {
+      console.error("Media load failed", error);
+      return null;
+    }
+  }
+
   async retryMessage(messageId: string): Promise<void> {
     const client = this.requireClient();
     const room = client.getRooms().find((candidate) =>
@@ -375,7 +532,25 @@ export class MatrixMessagingAdapter implements MessagingPort {
     this.rebuild();
   }
 
+  configurePreferences(prefs: {
+    readReceipts: boolean;
+    typingIndicators: boolean;
+  }): void {
+    this.preferences = prefs;
+    if (!prefs.typingIndicators) {
+      for (const room of this.client?.getRooms() ?? []) {
+        void this.client?.sendTyping(room.roomId, false, 1);
+      }
+    }
+  }
+
+  setTyping(conversationId: string, typing: boolean): void {
+    if (!this.preferences.typingIndicators || !this.client) return;
+    void this.client.sendTyping(conversationId, typing, 4000);
+  }
+
   markRead(conversationId: string): void {
+    if (!this.preferences.readReceipts) return;
     const room = this.client?.getRoom(conversationId);
     const events = room?.getLiveTimeline().getEvents() ?? [];
     const last = [...events].reverse().find((event) => event.getType() === "m.room.message");
@@ -445,6 +620,8 @@ export class MatrixMessagingAdapter implements MessagingPort {
   destroy(): void {
     this.destroyed = true;
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
+    for (const url of this.mediaUrls.values()) URL.revokeObjectURL(url);
+    this.mediaUrls.clear();
     this.client?.stopClient();
   }
 
@@ -497,7 +674,10 @@ export class MatrixMessagingAdapter implements MessagingPort {
 
     client.on(sdk.ClientEvent.Sync, (state) => {
       if (state === sdk.SyncState.Prepared || state === sdk.SyncState.Syncing) {
-        this.snapshot = { ...this.snapshot, connection: "online" };
+        this.snapshot = {
+          ...this.snapshot,
+          connection: this.forcedOffline ? "offline" : "online",
+        };
         this.rebuild();
       }
     });
@@ -547,12 +727,24 @@ export class MatrixMessagingAdapter implements MessagingPort {
     const me = client.getUserId() ?? "";
     const conversations: Conversation[] = [];
     const messages: Record<string, Message[]> = {};
+    const pendingLocals: Record<string, Message[]> = {};
+    if (this.forcedOffline) {
+      for (const [roomId, roomMessages] of Object.entries(this.snapshot.messages)) {
+        const locals = roomMessages.filter(
+          (message) => message.id.startsWith("local-") && message.state === "pending",
+        );
+        if (locals.length > 0) pendingLocals[roomId] = locals;
+      }
+    }
 
     for (const room of client.getRooms()) {
       const membership = room.getMyMembership();
       if (membership !== "join" && membership !== "invite") continue;
       const built = membership === "join" ? this.buildMessages(room, me) : [];
-      messages[room.roomId] = built;
+      const locals = pendingLocals[room.roomId] ?? [];
+      messages[room.roomId] = [...built, ...locals].sort((a, b) =>
+        a.timestamp.localeCompare(b.timestamp),
+      );
       const conversation = this.buildConversation(room, built, me);
       conversations.push({
         ...conversation,
@@ -568,7 +760,11 @@ export class MatrixMessagingAdapter implements MessagingPort {
     this.snapshot = {
       conversations,
       messages,
-      connection: client.isLoggedIn() ? "online" : "offline",
+      connection: this.forcedOffline
+        ? "offline"
+        : client.isLoggedIn()
+          ? "online"
+          : "offline",
       simulated: false,
     };
     this.emit();
@@ -671,11 +867,16 @@ export class MatrixMessagingAdapter implements MessagingPort {
               alt: body,
               simulated: false,
               filename: content.body,
+              mimetype: content.info?.mimetype,
+              sizeBytes: content.info?.size,
               durationSeconds: content.info?.duration
                 ? Math.round(content.info.duration / 1000)
                 : undefined,
               width: content.info?.w,
               height: content.info?.h,
+              encrypted: content.file,
+              url: content.url,
+              loadable: Boolean(content.file?.url ?? content.url),
             }
           : undefined;
 
@@ -714,6 +915,17 @@ export class MatrixMessagingAdapter implements MessagingPort {
     }
 
     return messages.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  }
+
+  private async fetchMedia(mxcUrl: string): Promise<Uint8Array<ArrayBuffer>> {
+    const match = /^mxc:\/\/([^/]+)\/(.+)$/.exec(mxcUrl);
+    if (!match || !this.session) throw new Error("Invalid media URL.");
+    const endpoint = `${this.baseUrl}/_matrix/client/v1/media/download/${encodeURIComponent(match[1])}/${encodeURIComponent(match[2])}`;
+    const response = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${this.session.accessToken}` },
+    });
+    if (!response.ok) throw new Error(`Media download failed: ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
   }
 
   private findEvent(

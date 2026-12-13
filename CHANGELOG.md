@@ -28,5 +28,16 @@ Initial scaffold plus real Matrix mode.
 - Recovery setup with secret storage, cross-signing and a one-time recovery key.
 - Local Synapse 1.167 + PostgreSQL 19 validation path without Docker.
 
+### Added after the first milestone
+- Matrix encrypted-file v2 attachments and voice recording/sending.
+- Existing-account sign-in and recovery-key restoration.
+- Encrypted local session, timeline and outbox storage with a non-extractable
+  browser key.
+- Offline local pending messages preserved across sync/reload and flushed once.
+- Read receipts, typing indicators, media auto-download and notification toggles
+  wired to behavior.
+- Minimal Web Push gateway and Matrix pusher registration.
+- PostgreSQL 17.12 and 19 validation; authorization and invitation audit.
+
 ### Known gaps
-- Encrypted media/voice, web push, SAS verification and recovery restore remain.
+- SAS device verification and real-device push delivery remain.

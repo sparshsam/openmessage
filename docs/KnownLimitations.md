@@ -6,14 +6,21 @@
   Matrix adapter; it never silently falls back to simulation.
 - Real mode supports registration/login, sync, E2EE text, replies, reactions,
   edits, deletion, room invitations and recovery-key setup.
-- Encrypted media and voice upload are not implemented; attachment controls are
-  disabled in real mode rather than sending plaintext or pretending.
-- Web push is not implemented/validated; the notification toggle is stored but
-  does not register a pusher yet.
-- SAS device verification and recovery-key restore on a replacement device are
-  not implemented yet.
-- Docker/Compose was not started here; a real Synapse + PostgreSQL stack was
-  validated using the local fallback in [LocalMatrix.md](LocalMatrix.md).
+- Encrypted images/files/voice are implemented with the Matrix encrypted-file v2
+  spec and WebCrypto. Voice recording requires microphone permission; real-device
+  recording was not exercised here.
+- Web Push gateway and pusher registration are implemented. Real push delivery
+  was not validated because the automation browser cannot grant notification
+  permission. iOS/Android delivery requires real devices and HTTPS.
+- **SAS device verification is not implemented.** Cross-signing and
+  recovery-key restoration work; emoji/QR verification between devices remains.
+- Local session tokens, decrypted timeline and outbox are encrypted with a
+  non-extractable per-profile AES-GCM key. This does not protect against XSS or a
+  compromised browser profile; the Matrix SDK's Rust crypto store is managed by
+  the SDK.
+- Docker/Compose was not started here; Synapse 1.167 was validated against
+  PostgreSQL 17.12 and 19 using the local fallback in
+  [LocalMatrix.md](LocalMatrix.md).
 - Installed-PWA storage persistence and iOS background behavior require physical
   devices and HTTPS.
 

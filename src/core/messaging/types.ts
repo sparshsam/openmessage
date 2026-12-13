@@ -22,6 +22,14 @@ export interface Reaction {
   mine: boolean;
 }
 
+export interface EncryptedAttachment {
+  url: string;
+  key: { kty: string; alg: string; key_ops: string[]; ext: boolean; k: string };
+  iv: string;
+  hashes: { sha256: string };
+  v: "v2";
+}
+
 export interface MessageMedia {
   alt: string;
   simulated?: boolean;
@@ -30,6 +38,11 @@ export interface MessageMedia {
   height?: number;
   filename?: string;
   sizeLabel?: string;
+  mimetype?: string;
+  sizeBytes?: number;
+  encrypted?: EncryptedAttachment;
+  url?: string;
+  loadable?: boolean;
 }
 
 export interface Message {
@@ -84,6 +97,15 @@ export interface SendMessageInput {
   media?: MessageMedia;
 }
 
+export interface SendAttachmentInput {
+  conversationId: string;
+  file: File | Blob;
+  filename: string;
+  kind: "image" | "file" | "voice";
+  durationSeconds?: number;
+  replyToId?: string;
+}
+
 export interface SearchResult {
   conversationId: string;
   conversationName: string;
@@ -118,6 +140,12 @@ export interface MessagingPort {
   init?(): Promise<void>;
   isAuthenticated?(): boolean;
   hasRecovery?(): Promise<boolean>;
+  hasAccountRecovery?(): Promise<boolean>;
+  restoreRecoveryKey?(recoveryKey: string): Promise<void>;
+  configurePreferences?(prefs: { readReceipts: boolean; typingIndicators: boolean }): void;
+  enablePush?(): Promise<void>;
+  disablePush?(): Promise<void>;
+  setTyping?(conversationId: string, typing: boolean): void;
   getDisplayName?(): Promise<string | undefined>;
   getSnapshot(): MessagingSnapshot;
   subscribe(listener: () => void): Unsubscribe;
@@ -134,6 +162,8 @@ export interface MessagingPort {
   loginAccount?(input: LoginAccountInput): Promise<void>;
   logout?(): Promise<void>;
   joinRoom?(roomId: string): Promise<void>;
+  sendAttachment?(input: SendAttachmentInput): Promise<void>;
+  loadMedia?(messageId: string): Promise<string | null>;
   setDisplayName?(name: string): Promise<void>;
   setupRecovery?(password: string): Promise<string>;
   capabilities?: AccountCapabilities;

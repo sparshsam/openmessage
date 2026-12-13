@@ -1,23 +1,73 @@
 import { FileText, Pause, Play } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { buttonStyles } from "../../components/Button";
+import { useApp } from "../../core/settings/AppProvider";
 import { formatDuration } from "../../core/utils/format";
 import type { Message } from "../../core/messaging/types";
 
 export function MediaPreview({ message }: { message: Message }) {
   const media = message.media;
+  const { adapter, settings } = useApp();
   const [playing, setPlaying] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (
+      media?.loadable &&
+      !media.simulated &&
+      settings.autoDownloadMedia === "always" &&
+      !url &&
+      !loading
+    ) {
+      void load();
+    }
+    // load is intentionally not a dependency; this runs when the policy changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.autoDownloadMedia]);
 
   if (!media) return null;
 
+  async function load() {
+    if (!adapter.loadMedia || loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      const result = await adapter.loadMedia(message.id);
+      if (result) setUrl(result);
+      else setError("This attachment could not be decrypted on this device.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   if (message.kind === "image" && !media.simulated) {
     return (
-      <div className="mt-2 rounded-[14px] border border-line bg-surface px-4 py-3">
-        <p className="text-[13px] font-medium text-ink">Encrypted image</p>
-        <p className="mt-1 text-[12px] leading-relaxed text-secondary">{media.alt}</p>
-        <p className="mt-2 font-mono text-[9px] tracking-[0.08em] text-muted">
-          Media download arrives with the encrypted-attachment module.
-        </p>
+      <div className="mt-2 overflow-hidden rounded-[14px] border border-line bg-surface">
+        {url ? (
+          <img
+            src={url}
+            alt={media.alt}
+            className="block h-auto max-h-[360px] w-full object-contain"
+          />
+        ) : (
+          <div className="px-4 py-3">
+            <p className="text-[13px] font-medium text-ink">Encrypted image</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-secondary">
+              {media.alt}
+            </p>
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading || !media.loadable}
+              className={buttonStyles("secondary", "sm", "mt-3")}
+            >
+              {loading ? "Decrypting…" : "Decrypt and open"}
+            </button>
+            {error ? <p className="mt-2 text-[11px] text-danger">{error}</p> : null}
+          </div>
+        )}
       </div>
     );
   }
@@ -49,13 +99,35 @@ export function MediaPreview({ message }: { message: Message }) {
     return (
       <div className="mt-2 flex items-center gap-3 rounded-[14px] border border-line bg-surface px-3.5 py-3">
         <FileText size={20} className="shrink-0 text-accent" aria-hidden="true" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium text-ink">
             {media.filename ?? media.alt}
           </p>
           <p className="mt-0.5 font-mono text-[10px] text-muted">
-            {media.sizeLabel ?? "Attachment"}
+            {media.sizeLabel ??
+              (media.sizeBytes
+                ? `${Math.round(media.sizeBytes / 1024)} KB`
+                : "Attachment")}
           </p>
+          {url ? (
+            <a
+              href={url}
+              download={media.filename ?? "attachment"}
+              className="mt-1 inline-block text-[11px] font-medium text-accent underline-offset-2 hover:underline"
+            >
+              Download decrypted file
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading || !media.loadable}
+              className="mt-1 text-[11px] font-medium text-accent underline-offset-2 hover:underline disabled:text-muted"
+            >
+              {loading ? "Decrypting…" : "Decrypt file"}
+            </button>
+          )}
+          {error ? <p className="mt-1 text-[11px] text-danger">{error}</p> : null}
         </div>
       </div>
     );
@@ -63,16 +135,35 @@ export function MediaPreview({ message }: { message: Message }) {
 
   if (message.kind === "voice" && !media.simulated) {
     return (
-      <div className="mt-2 flex items-center gap-3 rounded-[14px] border border-line bg-surface px-3.5 py-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full border border-line text-muted">
-          <Play size={16} aria-hidden="true" />
-        </span>
-        <div>
-          <p className="text-[13px] font-medium text-ink">Encrypted voice note</p>
-          <p className="mt-0.5 font-mono text-[10px] text-muted">
-            {formatDuration(media.durationSeconds ?? 0)} · playback pending
-          </p>
-        </div>
+      <div className="mt-2 rounded-[14px] border border-line bg-surface px-3.5 py-3">
+        {url ? (
+          <audio
+            controls
+            src={url}
+            className="w-full"
+            aria-label="Encrypted voice message"
+          />
+        ) : (
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full border border-line text-muted">
+              <Play size={16} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => void load()}
+                disabled={loading || !media.loadable}
+                className="text-[13px] font-medium text-ink disabled:text-muted"
+              >
+                {loading ? "Decrypting…" : "Decrypt voice note"}
+              </button>
+              <p className="mt-0.5 font-mono text-[10px] text-muted">
+                {formatDuration(media.durationSeconds ?? 0)}
+              </p>
+            </div>
+          </div>
+        )}
+        {error ? <p className="mt-2 text-[11px] text-danger">{error}</p> : null}
       </div>
     );
   }

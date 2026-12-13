@@ -33,11 +33,35 @@ export function SettingsView() {
   const [realRecoveryKey, setRealRecoveryKey] = useState("");
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [notificationError, setNotificationError] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const shownName = nameDraft ?? profile.name;
   const demoRecoveryKey = useMemo(() => generateRecoveryKey(), []);
   const recoveryKey = snapshot.simulated ? demoRecoveryKey : realRecoveryKey;
+
+  async function toggleNotifications(next: boolean) {
+    setNotificationError("");
+    if (!next) {
+      await adapter.disablePush?.();
+      updateSettings({ notifications: false });
+      return;
+    }
+    if (adapter.enablePush) {
+      try {
+        await adapter.enablePush();
+        updateSettings({ notifications: true });
+      } catch (error) {
+        setNotificationError(
+          error instanceof Error
+            ? error.message
+            : "Could not enable notifications.",
+        );
+      }
+    } else {
+      updateSettings({ notifications: true });
+    }
+  }
 
   function openRecovery() {
     setRecoveryOpen(true);
@@ -146,11 +170,14 @@ export function SettingsView() {
           description={
             snapshot.simulated
               ? "Off until you enable them. In the Matrix build this asks for web push permission."
-              : "Off until you enable them. Web push registration is not enabled in this increment."
+              : "Off until you enable them. Enabling registers this device with the homeserver's push gateway."
           }
           checked={settings.notifications}
-          onChange={(notifications) => updateSettings({ notifications })}
+          onChange={(next) => void toggleNotifications(next)}
         />
+        {notificationError ? (
+          <p className="pb-2 text-[12px] text-danger">{notificationError}</p>
+        ) : null}
         <Toggle
           label="Read receipts"
           description="Let the family see when you have read a message."

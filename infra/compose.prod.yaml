@@ -58,6 +58,19 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  push:
+    build: ../services/push
+    restart: unless-stopped
+    environment:
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?set VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?set VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:openmessage@kovina.org}
+    expose:
+      - "2586"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   caddy:
     image: caddy:2.11.9-alpine
     restart: unless-stopped
@@ -66,9 +79,12 @@ services:
         condition: service_healthy
       ntfy:
         condition: service_started
+      push:
+        condition: service_started
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN}
       PUSH_DOMAIN: ${PUSH_DOMAIN:?set PUSH_DOMAIN}
+      PUSH_GATEWAY_DOMAIN: ${PUSH_GATEWAY_DOMAIN:?set PUSH_GATEWAY_DOMAIN}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../dist:/srv/openmessage:ro
