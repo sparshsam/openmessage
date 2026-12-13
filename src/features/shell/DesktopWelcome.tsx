@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { buttonStyles } from "../../components/Button";
 import { SealMark } from "../../components/SealMark";
 
 export function DesktopWelcome() {
@@ -18,7 +19,7 @@ export function DesktopWelcome() {
         </p>
         <Link
           to="/chat/family"
-          className="mt-7 inline-flex min-h-11 items-center rounded-full bg-accent-fill px-5 py-2.5 text-[13px] font-semibold text-accent-ink"
+          className={buttonStyles("primary", "md", "mt-7")}
         >
           Open the family table
         </Link>

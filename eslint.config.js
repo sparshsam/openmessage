@@ -5,12 +5,25 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 
 export default tseslint.config(
-  { ignores: ["dist", "coverage", "dev-dist", "node_modules"] },
+  {
+    ignores: [
+      "dist",
+      "coverage",
+      "dev-dist",
+      "node_modules",
+      "**/node_modules/**",
+      ".venv-synapse/**",
+      "infra/local/data/**",
+      "assets/lighthouse/**",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["scripts/**/*.mjs"],
-    languageOptions: { globals: globals.node },
+    files: ["**/*.mjs"],
+    languageOptions: {
+      globals: { ...globals.node, fetch: "readonly" },
+    },
   },
   {
     files: ["**/*.{ts,tsx}"],

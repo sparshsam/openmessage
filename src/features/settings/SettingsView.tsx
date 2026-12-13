@@ -1,5 +1,6 @@
 import { Check, Copy, Download, KeyRound, RotateCcw, WifiOff } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
+import { Button, buttonStyles } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { Toggle } from "../../components/Toggle";
 import { useApp } from "../../core/settings/AppProvider";
@@ -27,9 +28,41 @@ export function SettingsView() {
   } = useApp();
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [recoveryReady, setRecoveryReady] = useState<boolean | null>(null);
+  const [recoveryPassword, setRecoveryPassword] = useState("");
+  const [realRecoveryKey, setRealRecoveryKey] = useState("");
+  const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [nameDraft, setNameDraft] = useState(profile.name);
-  const recoveryKey = useMemo(() => generateRecoveryKey(), []);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const shownName = nameDraft ?? profile.name;
+  const demoRecoveryKey = useMemo(() => generateRecoveryKey(), []);
+  const recoveryKey = snapshot.simulated ? demoRecoveryKey : realRecoveryKey;
+
+  function openRecovery() {
+    setRecoveryOpen(true);
+    setRecoveryError("");
+    if (!snapshot.simulated && adapter.hasRecovery) {
+      void adapter.hasRecovery().then(setRecoveryReady);
+    }
+  }
+
+  async function setUpRecovery() {
+    if (!adapter.setupRecovery) return;
+    setRecoveryBusy(true);
+    setRecoveryError("");
+    try {
+      const key = await adapter.setupRecovery(recoveryPassword);
+      setRealRecoveryKey(key);
+      setRecoveryReady(true);
+    } catch (error) {
+      setRecoveryError(
+        error instanceof Error ? error.message : "Could not set up recovery.",
+      );
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
 
   function copyRecoveryKey() {
     void navigator.clipboard
@@ -64,10 +97,13 @@ export function SettingsView() {
           </div>
           <input
             id="display-name"
-            value={nameDraft}
+            value={shownName}
             maxLength={40}
             onChange={(event) => setNameDraft(event.target.value)}
-            onBlur={() => setProfileName(nameDraft)}
+            onBlur={() => {
+              if (nameDraft !== null) setProfileName(nameDraft);
+              setNameDraft(null);
+            }}
             className="min-h-11 w-36 rounded-[12px] border border-line bg-surface px-3 text-right text-[14px] text-ink focus:border-accent focus:outline-none"
           />
         </div>
@@ -93,8 +129,8 @@ export function SettingsView() {
                 onClick={() => setTheme(option.value)}
                 className={
                   theme === option.value
-                    ? "min-h-9 rounded-full bg-accent-fill px-4 text-[12px] font-semibold text-accent-ink"
-                    : "min-h-9 rounded-full px-4 text-[12px] text-secondary hover:text-ink"
+                    ? buttonStyles("primary", "sm")
+                    : buttonStyles("ghost", "sm")
                 }
               >
                 {option.label}
@@ -147,8 +183,8 @@ export function SettingsView() {
                 onClick={() => updateSettings({ autoDownloadMedia: option })}
                 className={
                   settings.autoDownloadMedia === option
-                    ? "min-h-9 rounded-full bg-accent-fill px-4 text-[12px] font-semibold text-accent-ink"
-                    : "min-h-9 rounded-full px-4 text-[12px] text-secondary hover:text-ink"
+                    ? buttonStyles("primary", "sm")
+                    : buttonStyles("ghost", "sm")
                 }
               >
                 {option === "wifi" ? "Wi-Fi" : option === "always" ? "Always" : "Never"}
@@ -173,7 +209,7 @@ export function SettingsView() {
       <Section title="Recovery">
         <button
           type="button"
-          onClick={() => setRecoveryOpen(true)}
+          onClick={openRecovery}
           className="flex min-h-[56px] w-full items-center justify-between gap-4 py-3 text-left"
         >
           <span>
@@ -223,14 +259,10 @@ export function SettingsView() {
               Clears onboarding, local messages and queued sends.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-3.5 text-[12px] font-medium text-danger"
-          >
+          <Button variant="danger" size="sm" onClick={() => setConfirmReset(true)}>
             <RotateCcw size={14} aria-hidden="true" />
             Reset
-          </button>
+          </Button>
         </div>
       </Section>
 
@@ -246,36 +278,95 @@ export function SettingsView() {
           </p>
           <p className="flex items-center gap-2 font-mono text-[10px] text-muted">
             <WifiOff size={13} aria-hidden="true" />
-            Simulated build. No messages are sent or encrypted.
+            {snapshot.simulated
+              ? "Simulated build. No messages are sent or encrypted."
+              : "Connected to your private homeserver. Messages are end-to-end encrypted."}
           </p>
         </div>
       </Section>
 
       {recoveryOpen ? (
         <Modal title="Recovery key" onClose={() => setRecoveryOpen(false)}>
-          <p className="text-[14px] leading-relaxed text-secondary">
-            This demo key is not connected to a homeserver. In the Matrix build,
-            this key restores encrypted history after a device replacement. Keep
-            it somewhere safe and offline. Anyone with it can read your backed-up
-            history.
-          </p>
-          <div className="mt-4 rounded-[14px] border border-line bg-canvas p-4">
-            <p className="break-words font-mono text-[13px] leading-relaxed tracking-[0.04em] text-ink">
-              {recoveryKey}
+          {snapshot.simulated ? (
+            <>
+              <p className="text-[14px] leading-relaxed text-secondary">
+                This demo key is not connected to a homeserver. In the Matrix
+                build, this key restores encrypted history after a device
+                replacement. Keep it somewhere safe and offline. Anyone with it
+                can read your backed-up history.
+              </p>
+              <div className="mt-4 rounded-[14px] border border-line bg-canvas p-4">
+                <p className="break-words font-mono text-[13px] leading-relaxed tracking-[0.04em] text-ink">
+                  {recoveryKey}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={copyRecoveryKey}
+                className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-raised px-4 text-[13px] font-semibold text-ink"
+              >
+                {copied ? (
+                  <Check size={15} aria-hidden="true" />
+                ) : (
+                  <Copy size={15} aria-hidden="true" />
+                )}
+                {copied ? "Copied" : "Copy key"}
+              </button>
+            </>
+          ) : recoveryReady && realRecoveryKey ? (
+            <>
+              <p className="text-[14px] leading-relaxed text-secondary">
+                Save this key now. It is shown once and is not stored anywhere
+                readable by the homeserver.
+              </p>
+              <div className="mt-4 rounded-[14px] border border-line bg-canvas p-4">
+                <p className="break-words font-mono text-[13px] leading-relaxed tracking-[0.04em] text-ink">
+                  {realRecoveryKey}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={copyRecoveryKey}
+                className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-raised px-4 text-[13px] font-semibold text-ink"
+              >
+                {copied ? <Check size={15} /> : <Copy size={15} />}
+                {copied ? "Copied" : "Copy key"}
+              </button>
+            </>
+          ) : recoveryReady ? (
+            <p className="text-[14px] leading-relaxed text-secondary">
+              Recovery is already set up for this account. The recovery key was
+              shown when it was created; it cannot be retrieved again. If you
+              lost it, another signed-in device can share keys during device
+              verification.
             </p>
-          </div>
-          <button
-            type="button"
-            onClick={copyRecoveryKey}
-            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-raised px-4 text-[13px] font-semibold text-ink"
-          >
-            {copied ? (
-              <Check size={15} aria-hidden="true" />
-            ) : (
-              <Copy size={15} aria-hidden="true" />
-            )}
-            {copied ? "Copied" : "Copy key"}
-          </button>
+          ) : (
+            <>
+              <p className="text-[14px] leading-relaxed text-secondary">
+                Recovery is not set up yet. This creates encrypted key storage
+                and a recovery key. You will see the key once.
+              </p>
+              <input
+                type="password"
+                value={recoveryPassword}
+                onChange={(event) => setRecoveryPassword(event.target.value)}
+                autoComplete="current-password"
+                placeholder="Confirm your passphrase"
+                aria-label="Confirm your passphrase to set up recovery"
+                className="mt-3 w-full rounded-[12px] border border-line bg-canvas px-3 py-2.5 text-[13px] text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+              />
+              <Button
+                className="mt-3"
+                onClick={() => void setUpRecovery()}
+                disabled={recoveryBusy || !recoveryPassword}
+              >
+                {recoveryBusy ? "Setting up…" : "Set up recovery"}
+              </Button>
+              {recoveryError ? (
+                <p className="mt-2 text-[12px] text-danger">{recoveryError}</p>
+              ) : null}
+            </>
+          )}
         </Modal>
       ) : null}
 

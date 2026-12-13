@@ -13,6 +13,9 @@
   --color-line: var(--line);
   --color-accent: var(--accent);
   --color-accent-fill: var(--accent-fill);
+  --color-accent-fill-hover: var(--accent-fill-hover);
+  --color-accent-fill-active: var(--accent-fill-active);
+  --color-accent-focus: var(--accent-focus);
   --color-accent-ink: var(--accent-ink);
   --color-accent-wash: var(--accent-wash);
   --color-danger: var(--danger);
@@ -27,8 +30,11 @@
   --muted: #858075;
   --line: rgba(243, 238, 226, 0.08);
   --accent: #17b02c;
-  --accent-fill: #099019;
-  --accent-ink: #041005;
+  --accent-fill: #067312;
+  --accent-fill-hover: #07801a;
+  --accent-fill-active: #08851b;
+  --accent-focus: #0baa24;
+  --accent-ink: #ffffff;
   --accent-wash: rgba(9, 144, 25, 0.14);
   --danger: #ff6b5e;
   color-scheme: dark;
@@ -43,8 +49,11 @@
   --muted: #676258;
   --line: rgba(27, 25, 20, 0.1);
   --accent: #067312;
-  --accent-fill: #099019;
-  --accent-ink: #041005;
+  --accent-fill: #067312;
+  --accent-fill-hover: #07801a;
+  --accent-fill-active: #08851b;
+  --accent-focus: #056a10;
+  --accent-ink: #ffffff;
   --accent-wash: rgba(9, 144, 25, 0.11);
   --danger: #a92c22;
   color-scheme: light;

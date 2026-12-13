@@ -29,14 +29,18 @@ a family to think, and tactile enough to feel authored.
 | raised | `#151612` | `#e6dfcf` |
 | text | `#f3eee2` | `#1b1914` |
 | secondary | `#a6a195` | `#575247` |
-| muted | `#7a766c` | `#857f72` |
+| muted | `#858075` | `#676258` |
 | border | `rgba(243,238,226,.08)` | `rgba(27,25,20,.10)` |
-| accent | `#099019` | `#067312` |
-| accent fill | `#099019` | `#099019` |
-| accent ink | `#041005` | `#f8f6ef` |
+| accent text | `#17b02c` | `#067312` |
+| accent fill | `#067312` | `#067312` |
+| accent fill hover | `#07801a` | `#07801a` |
+| accent fill active | `#08851b` | `#08851b` |
+| accent focus ring | `#0baa24` | `#056a10` |
+| accent ink | `#ffffff` | `#ffffff` |
 
-The accent fill uses dark ink text because white on `#099019` does not meet
-4.5:1 for normal text. Light-mode accent text uses a darker green for contrast.
+Primary buttons use white text on a darker interactive green (`#067312`).
+Hover (`#07801a`) and pressed (`#08851b`) are brighter while still meeting
+4.5:1 with white. Light-mode accent text uses a darker green for contrast.
 
 ## Layout
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Button } from "../../components/Button";
 import { useApp } from "../../core/settings/AppProvider";
 import type { Message } from "../../core/messaging/types";
 import { ChatHeader } from "./ChatHeader";
@@ -17,6 +18,7 @@ export function ChatView() {
     conversationId: string;
     message: Message;
   } | null>(null);
+  const [joining, setJoining] = useState(false);
   const replyTo =
     reply?.conversationId === conversationId ? reply.message : null;
 
@@ -86,6 +88,41 @@ export function ChatView() {
       });
     }
     setReply(null);
+  }
+
+  if (conversation.invite) {
+    return (
+      <div className="flex h-dvh flex-col bg-canvas">
+        <ChatHeader conversation={conversation} connection={snapshot.connection} />
+        <div className="grid flex-1 place-items-center px-8 text-center">
+          <div className="max-w-sm">
+            <p className="font-mono text-[10px] tracking-[0.12em] text-muted">
+              Invitation
+            </p>
+            <h2 className="mt-3 text-[30px] font-semibold leading-[0.98] tracking-[-0.05em] text-ink">
+              Join {conversation.name}?
+            </h2>
+            <p className="mt-3 text-[14px] leading-relaxed text-secondary">
+              The room is end-to-end encrypted. Your device will receive the
+              room keys after you join.
+            </p>
+            <Button
+              className="mt-6"
+              disabled={joining}
+              onClick={() => {
+                if (!adapter.joinRoom) return;
+                setJoining(true);
+                void adapter
+                  .joinRoom(conversation.id)
+                  .finally(() => setJoining(false));
+              }}
+            >
+              {joining ? "Joining…" : "Join the room"}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

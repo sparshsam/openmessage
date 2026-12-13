@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { SimulatedBadge } from "./Badges";
+import { ModeBadge } from "./Badges";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function Header() {
@@ -19,7 +19,7 @@ export function Header() {
           </span>
         </Link>
         <div className="flex items-center gap-1.5">
-          <SimulatedBadge className="hidden min-[380px]:inline-flex" />
+          <ModeBadge className="hidden min-[380px]:inline-flex" />
           <ThemeToggle />
         </div>
       </div>

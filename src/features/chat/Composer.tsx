@@ -22,7 +22,9 @@ export function Composer({
   onSendAttachment: (kind: AttachmentKind) => void;
   offline: boolean;
 }) {
-  const { settings } = useApp();
+  const { settings, adapter } = useApp();
+  const attachmentsEnabled = adapter.capabilities?.attachments ?? true;
+  const voiceEnabled = adapter.capabilities?.voice ?? true;
   const [body, setBody] = useState("");
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -92,22 +94,24 @@ export function Composer({
       ) : null}
 
       <div className="mx-auto flex w-full max-w-[820px] items-end gap-2 rounded-[24px] border border-line bg-surface p-1.5 pl-2">
-        <button
-          type="button"
-          onClick={() => setAttachmentsOpen((value) => !value)}
-          aria-expanded={attachmentsOpen}
-          aria-label="Add an attachment"
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-full text-secondary transition-colors hover:bg-raised hover:text-ink",
-            attachmentsOpen && "bg-raised text-ink",
-          )}
-        >
-          <Plus
-            size={19}
-            aria-hidden="true"
-            className={cn("transition-transform", attachmentsOpen && "rotate-45")}
-          />
-        </button>
+        {attachmentsEnabled ? (
+          <button
+            type="button"
+            onClick={() => setAttachmentsOpen((value) => !value)}
+            aria-expanded={attachmentsOpen}
+            aria-label="Add an attachment"
+            className={cn(
+              "grid size-10 shrink-0 place-items-center rounded-full text-secondary transition-colors hover:bg-raised hover:text-ink",
+              attachmentsOpen && "bg-raised text-ink",
+            )}
+          >
+            <Plus
+              size={19}
+              aria-hidden="true"
+              className={cn("transition-transform", attachmentsOpen && "rotate-45")}
+            />
+          </button>
+        ) : null}
 
         <label className="sr-only" htmlFor="message-composer">
           Write to {conversationName}
@@ -130,11 +134,18 @@ export function Composer({
 
         {body.trim() ? (
           <SealButton mode="send" onClick={send} />
-        ) : (
+        ) : voiceEnabled ? (
           <SealButton
             mode="voice"
             onClick={() => choose("voice")}
-            label="Record a voice note (simulated)"
+            label="Record a voice note"
+          />
+        ) : (
+          <SealButton
+            mode="voice"
+            disabled
+            onClick={() => undefined}
+            label="Encrypted voice messages are not available yet"
           />
         )}
       </div>

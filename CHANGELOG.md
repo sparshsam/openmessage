@@ -18,4 +18,15 @@ All notable changes to OpenMessage are documented here. The format follows
 
 ## [0.1.0] — 2026-12-13
 
-Initial scaffold. Simulated mode only; Matrix transport is not active.
+Initial scaffold plus real Matrix mode.
+
+### Added
+- Shared `Button` component and interaction tokens; white primary-button text
+  with accessible hover/focus/pressed green states in both themes.
+- Matrix adapter: UIA registration with native Synapse tokens, login, sync, room
+  invitations, E2EE text, replies, reactions, edit, delete and offline outbox.
+- Recovery setup with secret storage, cross-signing and a one-time recovery key.
+- Local Synapse 1.167 + PostgreSQL 19 validation path without Docker.
+
+### Known gaps
+- Encrypted media/voice, web push, SAS verification and recovery restore remain.

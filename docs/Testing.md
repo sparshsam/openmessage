@@ -47,15 +47,37 @@ limitations here and in the review report.
 
 ## Results — 2026-12-13
 
-- `npm run check`: **exit 0** — ESLint clean, TypeScript clean, **43 tests in 10 files passing**, production PWA build passing.
+### Automated
+
+- `npm run check`: **exit 0** — ESLint clean, TypeScript clean, **55 tests in 13 files passing**, production PWA build passing.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
-- Lighthouse (mobile, `/chats`): **Accessibility 100**, **Best Practices 100**,
-  SEO 63 (intentional `noindex`), CLS 0.074. Remaining failed audits are the
-  private-network crawl policy and `llms.txt` recommendation.
-- Browser validation: send proceeded `Sending → Sent → Delivered → Read`;
-  offline mode queued a message, preserved it across navigation, and flushed it
-  to `Read` after reconnecting; sent messages survived a full reload through the
-  IndexedDB timeline cache.
-- Not executed: Synapse startup, Matrix E2EE, web push, real-device install,
-  storage eviction, iOS background behavior. Docker is unavailable in the
-  authoring environment; these are the next gate.
+- Lighthouse (mobile, `/chats`, simulated mode): **Accessibility 100**, **Best Practices 100**, SEO 63 (intentional `noindex`), CLS 0.074.
+- Added regression tests for white-on-green interaction tokens (base, hover,
+  active, focus) in both themes.
+
+### Real Synapse + PostgreSQL validation
+
+Executed against Synapse 1.167.0 with PostgreSQL 19 (embedded local process):
+
+- Single-use registration token redemption succeeded through the full UIA
+  (`m.login.registration_token` + `m.login.dummy`).
+- Token reuse was rejected after revocation.
+- A private room with `m.room.encryption` was created.
+- The first message was stored on the server as `m.room.encrypted` with
+  `m.megolm.v1.aes-sha2`; the server has no plaintext.
+- A second client sent an encrypted message; the first client decrypted it.
+- A third PWA client joined, could not decrypt pre-membership history (correct),
+  and its new encrypted message decrypted on the first client.
+- Replies, reactions, edits and deletions round-tripped through Matrix events.
+- Recovery setup created secret storage, cross-signing and a recovery key; the
+  settings surface recognizes that recovery is already configured.
+- Offline queueing and the simulated adapter remain covered by unit/UI tests.
+
+### Not executed
+
+- Docker/Compose startup (Docker is not installed; `sudo` requires a password).
+- Encrypted media and voice upload (no high-level encrypted-upload helper in
+  `matrix-js-sdk`; do not add custom crypto).
+- Web push delivery (requires HTTPS, VAPID keys, and a running ntfy gateway).
+- SAS device verification and recovery-key restore on a second device.
+- Real-device install, storage eviction, iOS background behavior.

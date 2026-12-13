@@ -2,13 +2,20 @@
 
 ## Current scaffold
 
-- Simulated data only. No Matrix connection, encryption or delivery.
-- Matrix adapter is lazy and not wired; `VITE_MESSAGING_MODE=matrix` falls back
-  to simulated data with a console warning.
-- Synapse/ntfy configuration is not runtime-validated here because Docker is
-  unavailable in the authoring environment.
-- Web push, installed-PWA storage persistence, key recovery and real-device
-  background behavior require physical devices and HTTPS.
+- Simulated mode is the default. `VITE_MESSAGING_MODE=matrix` enables the real
+  Matrix adapter; it never silently falls back to simulation.
+- Real mode supports registration/login, sync, E2EE text, replies, reactions,
+  edits, deletion, room invitations and recovery-key setup.
+- Encrypted media and voice upload are not implemented; attachment controls are
+  disabled in real mode rather than sending plaintext or pretending.
+- Web push is not implemented/validated; the notification toggle is stored but
+  does not register a pusher yet.
+- SAS device verification and recovery-key restore on a replacement device are
+  not implemented yet.
+- Docker/Compose was not started here; a real Synapse + PostgreSQL stack was
+  validated using the local fallback in [LocalMatrix.md](LocalMatrix.md).
+- Installed-PWA storage persistence and iOS background behavior require physical
+  devices and HTTPS.
 
 ## PWA platform limits (accepted for Family Alpha)
 

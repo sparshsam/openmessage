@@ -24,6 +24,7 @@ export interface Reaction {
 
 export interface MessageMedia {
   alt: string;
+  simulated?: boolean;
   durationSeconds?: number;
   width?: number;
   height?: number;
@@ -58,6 +59,7 @@ export interface Conversation {
   unread: number;
   muted: boolean;
   pinned?: boolean;
+  invite?: boolean;
   tone: string;
   description?: string;
 }
@@ -92,7 +94,31 @@ export interface SearchResult {
 
 export type Unsubscribe = () => void;
 
+export interface RegisterAccountInput {
+  token: string;
+  username: string;
+  password: string;
+  displayName?: string;
+}
+
+export interface LoginAccountInput {
+  username: string;
+  password: string;
+}
+
+export interface AccountCapabilities {
+  attachments: boolean;
+  voice: boolean;
+  push: boolean;
+  recovery: boolean;
+  deviceVerification: boolean;
+}
+
 export interface MessagingPort {
+  init?(): Promise<void>;
+  isAuthenticated?(): boolean;
+  hasRecovery?(): Promise<boolean>;
+  getDisplayName?(): Promise<string | undefined>;
   getSnapshot(): MessagingSnapshot;
   subscribe(listener: () => void): Unsubscribe;
   sendMessage(input: SendMessageInput): Promise<void>;
@@ -104,5 +130,12 @@ export interface MessagingPort {
   deleteMessage(messageId: string): Promise<void>;
   search(query: string): SearchResult[];
   resetLocalData?(): Promise<void>;
+  registerAccount?(input: RegisterAccountInput): Promise<{ recoveryKey?: string; recoveryError?: string }>;
+  loginAccount?(input: LoginAccountInput): Promise<void>;
+  logout?(): Promise<void>;
+  joinRoom?(roomId: string): Promise<void>;
+  setDisplayName?(name: string): Promise<void>;
+  setupRecovery?(password: string): Promise<string>;
+  capabilities?: AccountCapabilities;
   destroy?(): void;
 }

@@ -128,6 +128,7 @@ export const seedMessages: Record<string, Message[]> = {
         kind: "image",
         media: {
           alt: "A bowl of mangoes on a kitchen counter",
+          simulated: true,
           width: 4,
           height: 3,
         },
@@ -142,7 +143,7 @@ export const seedMessages: Record<string, Message[]> = {
       "read",
       {
         kind: "voice",
-        media: { alt: "Voice message", durationSeconds: 14 },
+        media: { alt: "Voice message", durationSeconds: 14, simulated: true },
       },
     ),
     text(

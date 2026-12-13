@@ -40,7 +40,9 @@ export function ConversationList({
 
       {isPage ? (
         <p className="mt-6 font-mono text-[10px] leading-relaxed tracking-[0.04em] text-muted">
-          Synthetic conversation. Nothing here is encrypted or sent.
+          {snapshot.simulated
+            ? "Synthetic conversation. Nothing here is encrypted or sent."
+            : "Synced from your private homeserver. Message content is end-to-end encrypted."}
         </p>
       ) : null}
     </section>

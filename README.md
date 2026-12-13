@@ -23,11 +23,11 @@
 
 More screenshots are in [`assets/screenshots/`](assets/screenshots).
 
-> **Status: v0.1.0 scaffold, simulated mode.** The interface, domain boundaries,
-> local persistence and PWA shell are implemented. Matrix/Synapse wiring is
-> configured but not yet active. Everything labelled **Simulated** is synthetic;
-> no messages are encrypted or transmitted. Do not use it for private
-> conversations yet.
+> **Status: v0.1.0.** Simulated mode is the default for UI development. Set
+> `VITE_MESSAGING_MODE=matrix` and `VITE_MATRIX_HOMESERVER_URL` to use the real
+> Matrix adapter: invitation-only registration, E2EE text, replies, reactions,
+> edits, deletion and recovery-key setup. Encrypted media/voice, web push, SAS
+> verification and recovery restore are not implemented yet.
 
 ## What this is
 

@@ -42,7 +42,7 @@ export function Toggle({
           className={cn(
             "absolute top-1/2 size-5 -translate-y-1/2 rounded-full transition-all",
             checked
-              ? "left-[25px] bg-accent-ink"
+              ? "left-[25px] bg-white"
               : "left-[3px] bg-secondary",
           )}
         />

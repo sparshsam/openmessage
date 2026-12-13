@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { createMessagingAdapter, SimulatedMessagingAdapter } from "../messaging/simulatedAdapter";
+import { createMessagingAdapter } from "../messaging/simulatedAdapter";
 import type { MessagingPort, MessagingSnapshot, Profile } from "../messaging/types";
 import { resolveTheme, type AppSettings, type ThemePreference, defaultSettings } from "./types";
 import { useLocalStorage } from "./useLocalStorage";
@@ -87,10 +87,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [resolvedTheme]);
 
   useEffect(() => {
-    if (adapter instanceof SimulatedMessagingAdapter) {
-      void adapter.init();
-    }
+    void adapter.init?.();
   }, [adapter]);
+
+  useEffect(() => {
+    if (snapshot.connection !== "online" || !adapter.getDisplayName) return;
+    void adapter.getDisplayName().then((name) => {
+      if (name && !name.startsWith("@")) {
+        setProfile({ id: "you", name });
+      }
+    });
+  }, [adapter, setProfile, snapshot.connection]);
 
   const completeOnboarding = useCallback(
     (name: string) => {
@@ -102,8 +109,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const setProfileName = useCallback(
-    (name: string) => setProfile({ id: "you", name: name.trim() || "You" }),
-    [setProfile],
+    (name: string) => {
+      const next = name.trim() || "You";
+      setProfile({ id: "you", name: next });
+      void adapter.setDisplayName?.(next);
+    },
+    [adapter, setProfile],
   );
 
   const updateSettings = useCallback(

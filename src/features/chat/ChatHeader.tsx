@@ -1,6 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ConnectionDot, SimulatedBadge } from "../../components/Badges";
+import { ConnectionDot, ModeBadge } from "../../components/Badges";
 import { ConversationMark } from "../../components/Monogram";
 import type { Conversation, ConnectionState } from "../../core/messaging/types";
 
@@ -44,7 +44,7 @@ export function ChatHeader({
           <span className="hidden sm:inline-flex">
             <ConnectionDot connection={connection} />
           </span>
-          <SimulatedBadge />
+          <ModeBadge />
         </div>
       </div>
     </header>

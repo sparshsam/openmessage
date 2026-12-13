@@ -43,10 +43,14 @@ export function ConversationRow({
           <span
             className={cn(
               "truncate text-[13px]",
-              conversation.unread > 0 ? "text-secondary" : "text-muted",
+              conversation.invite
+                ? "text-accent"
+                : conversation.unread > 0
+                  ? "text-secondary"
+                  : "text-muted",
             )}
           >
-            {conversation.lastMessage}
+            {conversation.invite ? "Invitation to join" : conversation.lastMessage}
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
             {conversation.pinned ? (

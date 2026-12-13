@@ -1,5 +1,6 @@
 import { Download, Share, Smartphone, X } from "lucide-react";
 import { useState } from "react";
+import { Button } from "../../components/Button";
 import { Modal } from "../../components/Modal";
 import { usePwaInstall } from "../../core/pwa/usePwaInstall";
 import { useLocalStorage } from "../../core/settings/useLocalStorage";
@@ -38,32 +39,24 @@ export function InstallCard({
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {canInstall ? (
-              <button
-                type="button"
-                onClick={() => void install()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-full bg-accent-fill px-4 py-2 text-[13px] font-semibold text-accent-ink"
-              >
+              <Button size="sm" onClick={() => void install()}>
                 <Smartphone size={15} aria-hidden="true" />
                 Install
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setShowHelp(true)}
-                className="inline-flex min-h-10 items-center gap-2 rounded-full bg-raised px-4 py-2 text-[13px] font-semibold text-ink"
               >
                 <Share size={15} aria-hidden="true" />
                 {ios ? "Add to Home Screen" : "How to install"}
-              </button>
+              </Button>
             )}
             {allowDismiss ? (
-              <button
-                type="button"
-                onClick={() => setDismissed(true)}
-                className="min-h-10 rounded-full px-3 text-[13px] text-muted hover:text-secondary"
-              >
+              <Button variant="ghost" size="sm" onClick={() => setDismissed(true)}>
                 Not now
-              </button>
+              </Button>
             ) : null}
           </div>
         </div>

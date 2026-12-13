@@ -1,5 +1,5 @@
 import { Mic, Send } from "lucide-react";
-import { cn } from "../core/utils/cn";
+import { Button } from "./Button";
 
 export function SealButton({
   mode,
@@ -15,19 +15,14 @@ export function SealButton({
   const Icon = mode === "send" ? Send : Mic;
 
   return (
-    <button
-      type="button"
+    <Button
+      size="icon"
       onClick={onClick}
       disabled={disabled}
       aria-label={label ?? (mode === "send" ? "Send message" : "Record voice message")}
-      className={cn(
-        "grid size-12 shrink-0 place-items-center rounded-full bg-accent-fill text-accent-ink",
-        "transition-transform duration-100 active:scale-95",
-        "ring-1 ring-accent/40 ring-offset-2 ring-offset-canvas",
-        "disabled:cursor-not-allowed disabled:opacity-40",
-      )}
+      className="size-12 shrink-0 active:scale-95"
     >
       <Icon size={20} strokeWidth={2.2} aria-hidden="true" />
-    </button>
+    </Button>
   );
 }

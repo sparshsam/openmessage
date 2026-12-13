@@ -8,6 +8,7 @@ import type {
   SendMessageInput,
   Unsubscribe,
 } from "./types";
+import { MatrixMessagingAdapter } from "../matrix/matrixAdapter";
 import { OutboxStore } from "../outbox/outboxStore";
 import { TimelineStore } from "../timeline/timelineStore";
 
@@ -35,6 +36,14 @@ function cloneSnapshot(snapshot: MessagingSnapshot): MessagingSnapshot {
 }
 
 export class SimulatedMessagingAdapter implements MessagingPort {
+  readonly capabilities = {
+    attachments: true,
+    voice: true,
+    push: false,
+    recovery: false,
+    deviceVerification: false,
+  };
+
   private listeners = new Set<() => void>();
   private snapshot: MessagingSnapshot;
   private readonly timeline?: TimelineStore;
@@ -352,9 +361,13 @@ export class SimulatedMessagingAdapter implements MessagingPort {
 export function createMessagingAdapter(): MessagingPort {
   const mode = import.meta.env.VITE_MESSAGING_MODE ?? "simulated";
   if (mode === "matrix") {
-    console.warn(
-      "Matrix mode is configured but not wired in this scaffold; using simulated data.",
-    );
+    const baseUrl = import.meta.env.VITE_MATRIX_HOMESERVER_URL;
+    if (!baseUrl) {
+      throw new Error(
+        "VITE_MATRIX_HOMESERVER_URL is required when VITE_MESSAGING_MODE=matrix.",
+      );
+    }
+    return new MatrixMessagingAdapter({ baseUrl });
   }
   return new SimulatedMessagingAdapter();
 }

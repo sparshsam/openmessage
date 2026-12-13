@@ -1,5 +1,6 @@
 import { RefreshCw, X } from "lucide-react";
 import { useState } from "react";
+import { Button } from "./Button";
 import { usePwaUpdate } from "../core/pwa/usePwaUpdate";
 
 export function UpdatePrompt() {
@@ -16,14 +17,10 @@ export function UpdatePrompt() {
       <p className="min-w-0 flex-1 text-[13px] text-secondary">
         A new version is ready.
       </p>
-      <button
-        type="button"
-        onClick={reload}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-accent-fill px-3.5 text-[12px] font-semibold text-accent-ink"
-      >
+      <Button size="sm" onClick={reload}>
         <RefreshCw size={13} aria-hidden="true" />
         Reload
-      </button>
+      </Button>
       <button
         type="button"
         onClick={() => setDismissed(true)}

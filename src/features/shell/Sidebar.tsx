@@ -1,6 +1,6 @@
 import { MessageCircle, Search, Settings } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import { SimulatedBadge } from "../../components/Badges";
+import { ModeBadge } from "../../components/Badges";
 import { ThemeToggle } from "../../components/ThemeToggle";
 import { cn } from "../../core/utils/cn";
 import { ConversationList } from "../conversations/ConversationList";
@@ -21,7 +21,7 @@ export function Sidebar() {
           <p className="font-mono text-[10px] tracking-[0.12em] text-muted">
             Family Alpha
           </p>
-          <SimulatedBadge />
+          <ModeBadge />
         </div>
       </div>
 

@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { buttonStyles } from "../../components/Button";
 import { deliveryLabel } from "../../core/messaging/delivery";
 import type { Message } from "../../core/messaging/types";
 import { cn } from "../../core/utils/cn";
@@ -108,7 +109,7 @@ export function MessageItem({
                   onEdit(message, draft);
                   setEditing(false);
                 }}
-                className="min-h-9 rounded-full bg-accent-fill px-3.5 text-[12px] font-semibold text-accent-ink"
+                className={buttonStyles("primary", "sm")}
               >
                 Save
               </button>

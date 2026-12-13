@@ -1,0 +1,735 @@
+import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
+import { loginWithPassword, registerWithToken, setDisplayName } from "./auth";
+import type { MatrixSession } from "./session";
+import { clearSession, loadSession, saveSession } from "./session";
+import { OutboxStore } from "../outbox/outboxStore";
+import { TimelineStore } from "../timeline/timelineStore";
+import type {
+  AccountCapabilities,
+  Conversation,
+  DeliveryState,
+  LoginAccountInput,
+  Message,
+  MessagingPort,
+  MessagingSnapshot,
+  Person,
+  RegisterAccountInput,
+  SearchResult,
+  SendMessageInput,
+  Unsubscribe,
+} from "../messaging/types";
+
+interface MatrixContent {
+  msgtype?: string;
+  body?: string;
+  url?: string;
+  filename?: string;
+  info?: { duration?: number; w?: number; h?: number; mimetype?: string };
+  redacts?: string;
+  "m.relates_to"?: {
+    rel_type?: string;
+    event_id?: string;
+    key?: string;
+  };
+  "m.new_content"?: { body?: string; msgtype?: string };
+}
+
+interface MatrixRelation {
+  rel_type?: string;
+  event_id?: string;
+  key?: string;
+}
+
+const TONES = ["#40566b", "#4f6b57", "#7a6436", "#8a5a44", "#6b4f6b"];
+
+function toneFor(id: string): string {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  return TONES[Math.abs(hash) % TONES.length];
+}
+
+function relationOf(content: MatrixContent): MatrixRelation {
+  return content["m.relates_to"] ?? {};
+}
+
+function eventIdOf(event: MatrixEvent): string | undefined {
+  return event.getId();
+}
+
+function redactionTarget(event: MatrixEvent): string | undefined {
+  const content = event.getContent<MatrixContent>();
+  return (
+    content.redacts ??
+    (event as unknown as { event?: { redacts?: string } }).event?.redacts
+  );
+}
+
+function deliveryFor(
+  event: MatrixEvent,
+  mine: boolean,
+  room: Room,
+  me: string,
+): DeliveryState {
+  if (!mine) return "read";
+  const status = event.status;
+  if (status === "not_sent" || status === "cancelled") return "failed";
+  if (status === "sending" || status === "queued" || status === "encrypting") {
+    return "pending";
+  }
+  const id = eventIdOf(event);
+  if (!id) return "pending";
+  const others = room
+    .getMembersWithMembership("join")
+    .filter((member) => member.userId !== me);
+  return others.some((member) => room.hasUserReadEvent(member.userId, id))
+    ? "read"
+    : "delivered";
+}
+
+function kindFor(msgtype: string | undefined): Message["kind"] {
+  if (msgtype === "m.image" || msgtype === "m.video") return "image";
+  if (msgtype === "m.audio") return "voice";
+  if (msgtype === "m.file") return "file";
+  return "text";
+}
+
+async function sendRaw(
+  client: MatrixClient,
+  roomId: string,
+  eventType: string,
+  content: unknown,
+  txnId?: string,
+): Promise<unknown> {
+  return (
+    client.sendEvent as unknown as (
+      roomId: string,
+      eventType: string,
+      content: unknown,
+      txnId?: string,
+    ) => Promise<unknown>
+  )(roomId, eventType, content, txnId);
+}
+
+export class MatrixMessagingAdapter implements MessagingPort {
+  readonly capabilities: AccountCapabilities = {
+    attachments: false,
+    voice: false,
+    push: false,
+    recovery: true,
+    deviceVerification: false,
+  };
+
+  private readonly baseUrl: string;
+  private client: MatrixClient | null = null;
+  private session: MatrixSession | null = null;
+  private cachedSecretStorageKey: Uint8Array | null = null;
+  private cachedSecretStorageKeyId: string | null = null;
+  private listeners = new Set<() => void>();
+  private snapshot: MessagingSnapshot = {
+    conversations: [],
+    messages: {},
+    connection: "connecting",
+    simulated: false,
+  };
+  private readonly timeline = new TimelineStore();
+  private readonly outbox = new OutboxStore();
+  private initialized = false;
+  private destroyed = false;
+  private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(options: { baseUrl: string }) {
+    this.baseUrl = options.baseUrl.replace(/\/$/, "");
+  }
+
+  isAuthenticated(): boolean {
+    return Boolean(this.client?.isLoggedIn());
+  }
+
+  async hasRecovery(): Promise<boolean> {
+    return (await this.client?.getCrypto()?.isSecretStorageReady()) ?? false;
+  }
+
+  async getDisplayName(): Promise<string | undefined> {
+    const userId = this.session?.userId;
+    if (!userId) return undefined;
+    const cached = this.client?.getUser(userId)?.displayName;
+    if (cached) return cached;
+    const response = await fetch(
+      `${this.baseUrl}/_matrix/client/v3/profile/${encodeURIComponent(userId)}`,
+      { headers: { Authorization: `Bearer ${this.session?.accessToken}` } },
+    );
+    if (!response.ok) return undefined;
+    const data = (await response.json()) as { displayname?: string };
+    return data.displayname;
+  }
+
+  getSnapshot = (): MessagingSnapshot => this.snapshot;
+
+  subscribe = (listener: () => void): Unsubscribe => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  setOnline(online: boolean): void {
+    this.snapshot = {
+      ...this.snapshot,
+      connection: online ? "online" : "offline",
+    };
+    this.emit();
+    if (online) void this.flushOutbox();
+  }
+
+  async init(): Promise<void> {
+    if (this.initialized || this.destroyed) return;
+    this.initialized = true;
+
+    const session = await loadSession();
+    if (!session) {
+      this.snapshot.connection = "offline";
+      this.emit();
+      return;
+    }
+
+    try {
+      await this.connect(session);
+    } catch (error) {
+      console.error("Matrix connection failed", error);
+      this.snapshot.connection = "offline";
+      this.emit();
+    }
+  }
+
+  async registerAccount(
+    input: RegisterAccountInput,
+  ): Promise<{ recoveryKey?: string; recoveryError?: string }> {
+    const session = await registerWithToken({
+      baseUrl: this.baseUrl,
+      token: input.token,
+      username: input.username,
+      password: input.password,
+      displayName: input.displayName,
+    });
+    await saveSession(session);
+    await this.connect(session);
+
+    try {
+      const recoveryKey = await this.setupRecovery(input.password);
+      return { recoveryKey };
+    } catch (error) {
+      return {
+        recoveryError:
+          error instanceof Error ? error.message : "Could not set up recovery.",
+      };
+    }
+  }
+
+  async loginAccount(input: LoginAccountInput): Promise<void> {
+    const session = await loginWithPassword({
+      baseUrl: this.baseUrl,
+      username: input.username,
+      password: input.password,
+    });
+    await saveSession(session);
+    await this.connect(session);
+  }
+
+  async joinRoom(roomId: string): Promise<void> {
+    await this.requireClient().joinRoom(roomId);
+    this.rebuild();
+  }
+
+  async logout(): Promise<void> {
+    this.client?.stopClient();
+    this.client = null;
+    this.session = null;
+    await clearSession();
+    this.snapshot = {
+      conversations: [],
+      messages: {},
+      connection: "offline",
+      simulated: false,
+    };
+    this.emit();
+  }
+
+  async setupRecovery(password: string): Promise<string> {
+    const crypto = this.client?.getCrypto();
+    if (!crypto || !this.session) {
+      throw new Error("Sign in before setting up recovery.");
+    }
+    if (await crypto.isSecretStorageReady()) {
+      throw new Error(
+        "Recovery is already set up for this account. Use the existing recovery key.",
+      );
+    }
+
+    const generated = await crypto.createRecoveryKeyFromPassphrase();
+    await crypto.bootstrapSecretStorage({
+      setupNewSecretStorage: true,
+      setupNewKeyBackup: true,
+      createSecretStorageKey: async () => generated,
+    });
+    await crypto.bootstrapCrossSigning({
+      setupNewCrossSigning: true,
+      authUploadDeviceSigningKeys: async (makeRequest) => {
+        await makeRequest({
+          type: "m.login.password",
+          identifier: { type: "m.id.user", user: this.session?.userId },
+          password,
+        });
+      },
+    });
+
+    if (generated.encodedPrivateKey) return generated.encodedPrivateKey;
+
+    const { encodeRecoveryKey } = await import(
+      "matrix-js-sdk/lib/crypto-api/recovery-key.js"
+    );
+    return encodeRecoveryKey(generated.privateKey) ?? "Recovery key created";
+  }
+
+  async setDisplayName(name: string): Promise<void> {
+    if (!this.session) return;
+    await setDisplayName(
+      this.baseUrl,
+      this.session.accessToken,
+      this.session.userId,
+      name,
+    );
+  }
+
+  async sendMessage(input: SendMessageInput): Promise<void> {
+    const client = this.requireClient();
+    const txnId = `om-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const content: MatrixContent = {
+      msgtype: "m.text",
+      body: input.body.trim(),
+    };
+    if (input.replyToId) {
+      content["m.relates_to"] = {
+        rel_type: "m.in_reply_to",
+        event_id: input.replyToId,
+      };
+    }
+
+    const createdAt = new Date().toISOString();
+    await this.outbox.enqueue({
+      id: txnId,
+      conversationId: input.conversationId,
+      body: input.body.trim(),
+      createdAt,
+    });
+
+    if (this.snapshot.connection !== "online") {
+      const local: Message = {
+        id: `local-${txnId}`,
+        conversationId: input.conversationId,
+        senderId: this.session?.userId ?? "you",
+        senderName: this.session?.userId ?? "You",
+        body: input.body.trim(),
+        timestamp: createdAt,
+        state: "pending",
+        mine: true,
+        kind: "text",
+        reactions: [],
+      };
+      this.snapshot.messages = {
+        ...this.snapshot.messages,
+        [input.conversationId]: [
+          ...(this.snapshot.messages[input.conversationId] ?? []),
+          local,
+        ],
+      };
+      this.emit();
+      return;
+    }
+
+    try {
+      await sendRaw(client, input.conversationId, "m.room.message", content, txnId);
+      await this.outbox.remove(txnId);
+      this.rebuild();
+    } catch (error) {
+      await this.outbox.markAttempt(
+        txnId,
+        "failed",
+        error instanceof Error ? error.message : "Send failed",
+      );
+      this.rebuild();
+      throw error;
+    }
+  }
+
+  async retryMessage(messageId: string): Promise<void> {
+    const client = this.requireClient();
+    const room = client.getRooms().find((candidate) =>
+      candidate.getLiveTimeline().getEvents().some(
+        (event) => eventIdOf(event) === messageId,
+      ),
+    );
+    const event = room
+      ?.getLiveTimeline()
+      .getEvents()
+      .find((candidate) => eventIdOf(candidate) === messageId);
+    if (!room || !event) return;
+    await client.resendEvent(event, room);
+    this.rebuild();
+  }
+
+  markRead(conversationId: string): void {
+    const room = this.client?.getRoom(conversationId);
+    const events = room?.getLiveTimeline().getEvents() ?? [];
+    const last = [...events].reverse().find((event) => event.getType() === "m.room.message");
+    if (last) void this.client?.sendReadReceipt(last);
+  }
+
+  toggleReaction(messageId: string, emoji: string): void {
+    const target = this.findEvent(messageId);
+    if (!target) return;
+    void sendRaw(this.requireClient(), target.room.roomId, "m.reaction", {
+      "m.relates_to": {
+        rel_type: "m.annotation",
+        event_id: messageId,
+        key: emoji,
+      },
+    });
+  }
+
+  async editMessage(messageId: string, body: string): Promise<void> {
+    const target = this.findEvent(messageId);
+    if (!target || !body.trim()) return;
+    await sendRaw(this.requireClient(), target.room.roomId, "m.room.message", {
+      msgtype: "m.text",
+      body: `* ${body.trim()}`,
+      "m.new_content": { msgtype: "m.text", body: body.trim() },
+      "m.relates_to": {
+        rel_type: "m.replace",
+        event_id: messageId,
+      },
+    });
+  }
+
+  async deleteMessage(messageId: string): Promise<void> {
+    const target = this.findEvent(messageId);
+    if (!target) return;
+    await this.requireClient().redactEvent(target.room.roomId, messageId);
+  }
+
+  search(query: string): SearchResult[] {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    const results: SearchResult[] = [];
+    for (const conversation of this.snapshot.conversations) {
+      for (const message of this.snapshot.messages[conversation.id] ?? []) {
+        if (message.deleted) continue;
+        if (!message.body.toLowerCase().includes(needle)) continue;
+        results.push({
+          conversationId: conversation.id,
+          conversationName: conversation.name,
+          messageId: message.id,
+          snippet: message.body,
+          timestamp: message.timestamp,
+        });
+      }
+    }
+    return results
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+      .slice(0, 30);
+  }
+
+  async resetLocalData(): Promise<void> {
+    await this.outbox.clear();
+    await this.timeline.clear();
+    await this.logout();
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
+    this.client?.stopClient();
+  }
+
+  private requireClient(): MatrixClient {
+    if (!this.client) throw new Error("Matrix is not connected.");
+    return this.client;
+  }
+
+  private async connect(session: MatrixSession): Promise<void> {
+    this.client?.stopClient();
+    const sdk = await import("matrix-js-sdk");
+    const store = new sdk.IndexedDBStore({
+      indexedDB: window.indexedDB,
+      localStorage: window.localStorage,
+    } as never);
+
+    const client = sdk.createClient({
+      baseUrl: session.baseUrl,
+      userId: session.userId,
+      accessToken: session.accessToken,
+      deviceId: session.deviceId,
+      store,
+      useAuthorizationHeader: true,
+      cryptoCallbacks: {
+        getSecretStorageKey: async ({ keys }: { keys: Record<string, unknown> }) => {
+          if (!this.cachedSecretStorageKey || !this.cachedSecretStorageKeyId) {
+            return null;
+          }
+          const keyId = this.cachedSecretStorageKeyId in keys
+            ? this.cachedSecretStorageKeyId
+            : Object.keys(keys)[0];
+          return keyId
+            ? ([keyId, this.cachedSecretStorageKey] as [string, Uint8Array])
+            : null;
+        },
+        cacheSecretStorageKey: (
+          keyId: string,
+          _keyInfo: unknown,
+          key: Uint8Array,
+        ) => {
+          this.cachedSecretStorageKeyId = keyId;
+          this.cachedSecretStorageKey = key;
+        },
+      },
+    } as never);
+
+    await client.initRustCrypto();
+    this.client = client;
+    this.session = session;
+
+    client.on(sdk.ClientEvent.Sync, (state) => {
+      if (state === sdk.SyncState.Prepared || state === sdk.SyncState.Syncing) {
+        this.snapshot = { ...this.snapshot, connection: "online" };
+        this.rebuild();
+      }
+    });
+    client.on(sdk.RoomEvent.Timeline, () => this.scheduleRebuild());
+    client.on(sdk.RoomEvent.Name, () => this.scheduleRebuild());
+    client.on(sdk.RoomEvent.MyMembership, () => this.scheduleRebuild());
+    client.on(sdk.RoomEvent.Redaction, () => this.scheduleRebuild());
+
+    await store.startup();
+    await client.startClient({ initialSyncLimit: 30, lazyLoadMembers: true });
+    await this.flushOutbox();
+  }
+
+  private async flushOutbox(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    for (const item of await this.outbox.list()) {
+      if (item.state !== "pending") continue;
+      try {
+        await sendRaw(client, item.conversationId, "m.room.message", {
+          msgtype: "m.text",
+          body: item.body,
+        }, item.id);
+        await this.outbox.remove(item.id);
+      } catch (error) {
+        await this.outbox.markAttempt(
+          item.id,
+          "failed",
+          error instanceof Error ? error.message : "Send failed",
+        );
+      }
+    }
+    this.rebuild();
+  }
+
+  private scheduleRebuild(): void {
+    if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
+    this.rebuildTimer = setTimeout(() => {
+      this.rebuildTimer = null;
+      this.rebuild();
+    }, 80);
+  }
+
+  private rebuild(): void {
+    const client = this.client;
+    if (!client || this.destroyed) return;
+    const me = client.getUserId() ?? "";
+    const conversations: Conversation[] = [];
+    const messages: Record<string, Message[]> = {};
+
+    for (const room of client.getRooms()) {
+      const membership = room.getMyMembership();
+      if (membership !== "join" && membership !== "invite") continue;
+      const built = membership === "join" ? this.buildMessages(room, me) : [];
+      messages[room.roomId] = built;
+      const conversation = this.buildConversation(room, built, me);
+      conversations.push({
+        ...conversation,
+        invite: membership === "invite",
+        lastAt:
+          membership === "invite"
+            ? new Date().toISOString()
+            : conversation.lastAt,
+      });
+    }
+
+    conversations.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+    this.snapshot = {
+      conversations,
+      messages,
+      connection: client.isLoggedIn() ? "online" : "offline",
+      simulated: false,
+    };
+    this.emit();
+
+    const all = Object.values(messages).flat();
+    if (all.length > 0) void this.timeline.putMany(all);
+  }
+
+  private buildConversation(
+    room: Room,
+    messages: Message[],
+    me: string,
+  ): Conversation {
+    const members: Person[] = room
+      .getMembersWithMembership("join")
+      .map((member) => ({
+        id: member.userId,
+        name: member.name || member.userId,
+        tone: toneFor(member.userId),
+      }));
+    const others = members.filter((member) => member.id !== me);
+    const last = messages.at(-1);
+    return {
+      id: room.roomId,
+      name:
+        room.name ||
+        (others.length === 1
+          ? others[0].name
+          : `${others.length + 1} people`),
+      kind: others.length > 1 ? "group" : "dm",
+      members,
+      lastMessage: last?.deleted ? "Message deleted" : last?.body ?? "No messages yet",
+      lastAt: last?.timestamp ?? new Date(0).toISOString(),
+      unread: room.getUnreadNotificationCount(),
+      muted: false,
+      tone: room.name ? toneFor(room.roomId) : others[0]?.tone ?? toneFor(room.roomId),
+    };
+  }
+
+  private buildMessages(room: Room, me: string): Message[] {
+    const events = room.getLiveTimeline().getEvents();
+    const redacted = new Set<string>();
+    const replacements = new Map<string, string>();
+    const reactionMap = new Map<string, Map<string, { count: number; mine: boolean }>>();
+
+    for (const event of events) {
+      const content = event.getContent<MatrixContent>();
+      const relation = relationOf(content);
+      if (event.getType() === "m.room.redaction") {
+        const target = redactionTarget(event);
+        if (target) redacted.add(target);
+      }
+      if (event.getType() === "m.reaction" && relation.event_id && relation.key) {
+        const byEmoji =
+          reactionMap.get(relation.event_id) ??
+          new Map<string, { count: number; mine: boolean }>();
+        const current = byEmoji.get(relation.key) ?? { count: 0, mine: false };
+        byEmoji.set(relation.key, {
+          count: current.count + 1,
+          mine: current.mine || event.getSender() === me,
+        });
+        reactionMap.set(relation.event_id, byEmoji);
+      }
+      if (relation.rel_type === "m.replace" && relation.event_id) {
+        const next = content["m.new_content"]?.body;
+        if (next) replacements.set(relation.event_id, next);
+      }
+    }
+
+    const messages: Message[] = [];
+    for (const event of events) {
+      const type = event.getType();
+      const content = event.getContent<MatrixContent>();
+      const isRedacted = event.isRedacted();
+      const isMessage =
+        type === "m.room.message" ||
+        (type === "m.room.encrypted" && typeof content.msgtype === "string") ||
+        isRedacted;
+      if (!isMessage) continue;
+      const relation = relationOf(content);
+      if (relation.rel_type === "m.replace") continue;
+
+      const id = eventIdOf(event);
+      if (!id) continue;
+      const sender = event.getSender() ?? "";
+      const mine = sender === me;
+      const deleted = isRedacted || redacted.has(id);
+      const replacement = replacements.get(id);
+      const body = deleted
+        ? ""
+        : replacement ?? content.body ?? "Encrypted message (keys unavailable)";
+      const kind = kindFor(content.msgtype);
+      const reactions = [...(reactionMap.get(id)?.entries() ?? [])].map(
+        ([emoji, value]) => ({ emoji, count: value.count, mine: value.mine }),
+      );
+
+      const media =
+        kind === "image" || kind === "voice" || kind === "file"
+          ? {
+              alt: body,
+              simulated: false,
+              filename: content.body,
+              durationSeconds: content.info?.duration
+                ? Math.round(content.info.duration / 1000)
+                : undefined,
+              width: content.info?.w,
+              height: content.info?.h,
+            }
+          : undefined;
+
+      messages.push({
+        id,
+        conversationId: room.roomId,
+        senderId: sender,
+        senderName: room.getMember(sender)?.name || sender,
+        body,
+        timestamp: new Date(event.getTs()).toISOString(),
+        state: deliveryFor(event, mine, room, me),
+        mine,
+        kind,
+        reactions,
+        edited: Boolean(replacement) || undefined,
+        deleted: deleted || undefined,
+        media,
+      });
+    }
+
+    const byId = new Map(messages.map((message) => [message.id, message]));
+    for (const event of events) {
+      const content = event.getContent<MatrixContent>();
+      const relation = relationOf(content);
+      if (relation.rel_type !== "m.in_reply_to" || !relation.event_id) continue;
+      const id = eventIdOf(event);
+      const message = id ? byId.get(id) : undefined;
+      const target = byId.get(relation.event_id);
+      if (message && target) {
+        message.replyTo = {
+          id: target.id,
+          senderName: target.senderName,
+          excerpt: target.body.slice(0, 90),
+        };
+      }
+    }
+
+    return messages.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  }
+
+  private findEvent(
+    messageId: string,
+  ): { room: Room; event: MatrixEvent } | null {
+    for (const room of this.client?.getRooms() ?? []) {
+      const event = room
+        .getLiveTimeline()
+        .getEvents()
+        .find((candidate) => eventIdOf(candidate) === messageId);
+      if (event) return { room, event };
+    }
+    return null;
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) listener();
+  }
+}
