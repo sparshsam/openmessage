@@ -188,7 +188,7 @@ for port in 4173 2586 8008; do
   pid=$(ss -ltnp "sport = :$port" 2>/dev/null | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
   [ -n "$pid" ] && kill "$pid"
 done
-pkill -f 'node postgres.mjs'   # embedded PostgreSQL handles SIGTERM
+pgrep -f '[n]ode postgres.mjs' | xargs -r kill   # embedded PostgreSQL handles SIGTERM
 ```
 
 `infra/local/homeserver.yaml` and `.venv-synapse` are intentionally untracked.
