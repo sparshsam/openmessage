@@ -2,14 +2,21 @@
 
 ## Shape
 
-One VPS runs Caddy, Synapse, PostgreSQL and ntfy. Caddy serves the static PWA
-from `dist/` and proxies Matrix. The frontend does not require Vercel.
+One VPS runs Caddy, Synapse, PostgreSQL and the minimal Web Push gateway
+(`services/push`). Caddy serves the static PWA from `dist/` and proxies Matrix.
+The frontend does not require Vercel. The push gateway can run on the same host
+or a separate HTTPS host; it must be reachable by Synapse and expose
+`/_matrix/push/v1/notify`.
 
 ```
 Internet → Caddy :443
   ├── message.kovina.org      → dist/ + /_matrix → Synapse
-  └── push.message.kovina.org → ntfy (Matrix push gateway + Web Push)
+  └── gateway.message.kovina.org → services/push Matrix notify → Web Push
 ```
+
+## Docker on Windows/WSL
+
+See [DockerWSL.md](DockerWSL.md) for exact installation options and verification.
 
 ## Before provisioning
 
@@ -90,7 +97,7 @@ the VPS or a trusted network.
 
 1. Stop the stack.
 2. Restore the latest pre-upgrade database/media backup.
-3. Pin the previous Synapse/ntfy/Caddy image tags in compose.
+3. Pin the previous Synapse/push/Caddy image tags in compose.
 4. Start and run health checks and a two-device login.
 
 ## Hard rules

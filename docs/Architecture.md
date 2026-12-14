@@ -64,6 +64,19 @@ between clients and Synapse beyond standard Matrix endpoints.
 - Local data is protected by origin isolation, CSP, device disk encryption and
   the user's device lock. It is not hardware-backed.
 
+## Real transport
+
+`MatrixMessagingAdapter` is active when `VITE_MESSAGING_MODE=matrix`. It performs
+UIA token registration, sign-in, sync, E2EE text, encrypted-file v2 attachments,
+replies, reactions, edits, redaction, room invitations and recovery restore.
+Session tokens, decrypted timeline rows and outbox bodies are AES-GCM encrypted
+with a non-extractable per-profile browser key. Media is decrypted to in-memory
+object URLs rather than persisted in plaintext.
+
+Web Push uses `services/push`: a minimal Matrix push-gateway endpoint that sends
+generic Web Push notifications to the subscription stored in the Matrix pusher
+data. Caddy exposes it at `PUSH_GATEWAY_DOMAIN`.
+
 ## Future native clients
 
 A native client can use the same Synapse, registration tokens, rooms, E2EE and

@@ -58,7 +58,8 @@ Home Screen installation.
 - `src/features/` — onboarding, conversations, chat, search, settings, install.
 - `src/components/` — shared primitives and shell.
 - `src/sw.ts` — service worker precache + web push display.
-- `infra/` — Synapse, PostgreSQL, Caddy, ntfy.
+- `infra/` — Synapse, PostgreSQL, Caddy and backups.
+- `services/push/` — Web Push gateway.
 
 ## Rules
 

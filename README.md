@@ -23,11 +23,12 @@
 
 More screenshots are in [`assets/screenshots/`](assets/screenshots).
 
-> **Status: v0.1.0 scaffold, simulated mode.** The interface, domain boundaries,
-> local persistence and PWA shell are implemented. Matrix/Synapse wiring is
-> configured but not yet active. Everything labelled **Simulated** is synthetic;
-> no messages are encrypted or transmitted. Do not use it for private
-> conversations yet.
+> **Status: v0.1.0.** Simulated mode is the default for UI development. Set
+> `VITE_MESSAGING_MODE=matrix` and `VITE_MATRIX_HOMESERVER_URL` to use the real
+> Matrix adapter: invitation-only registration, sign-in, E2EE text and encrypted
+> attachments/voice, replies, reactions, edits, deletion, room invites, recovery
+> setup/restore and Web Push pusher registration. SAS device verification and
+> real-device push delivery remain. See [KnownLimitations.md](docs/KnownLimitations.md).
 
 ## What this is
 
@@ -48,7 +49,7 @@ the web constraints become unacceptable.
 - Settings: appearance, notifications, privacy, storage, recovery, install
 - Local persistence: IndexedDB outbox and timeline stores
 - PWA: manifest, offline shell, update prompt, install prompt
-- Infrastructure: Synapse + PostgreSQL + Caddy + ntfy Compose configuration
+- Infrastructure: Synapse + PostgreSQL + Caddy + Web Push gateway configuration
 - CI: lint, typecheck, tests, build, CodeQL
 
 ## Run locally
@@ -70,7 +71,8 @@ src/core/         domain, ports, Matrix adapter, storage, outbox, design tokens
 src/features/     onboarding, conversations, chat, search, settings
 src/components/   shared shell and primitives
 src/sw.ts         service worker (shell precache + web push)
-infra/            Synapse, PostgreSQL, Caddy, ntfy, backup configuration
+infra/            Synapse, PostgreSQL, Caddy and backup configuration
+services/push/    Minimal Matrix Web Push gateway
 docs/             architecture, design, threat model, deployment, recovery
 ```
 

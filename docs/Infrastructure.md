@@ -7,7 +7,7 @@
 | Caddy | `caddy:2.11.9-alpine` | TLS, static PWA, Matrix reverse proxy, security headers |
 | Synapse | `matrixdotorg/synapse:v1.167.0` | Homeserver, E2EE event store, media, registration tokens |
 | PostgreSQL | `postgres:17.12-alpine` | Synapse state |
-| ntfy | `binwiederhier/ntfy:v2.38.4` | Matrix push gateway + Web Push |
+| Push gateway | `services/push` (Node) | Matrix notify endpoint → Web Push |
 
 Federation is disabled: no federation listener, empty domain allowlist, no
 public directory, no guest access. All services run on one VPS with named
@@ -30,7 +30,7 @@ this is measured and approved.
 ## Ports
 
 - Public: 80, 443 (TCP/UDP).
-- Private: Synapse 8008, PostgreSQL 5432, ntfy 80 inside the network.
+- Private: Synapse 8008, PostgreSQL 5432, push gateway 2586 inside the network.
 - Admin API: denied at Caddy; reachable only on the host/VPN.
 
 ## Updates
@@ -45,5 +45,5 @@ this is measured and approved.
 ## Monitoring
 
 Minimum: HTTPS health check for the PWA, `/_matrix/client/versions`, Synapse
-`/health`, ntfy `/v1/health`, disk usage, and backup age. Monitoring must not
+`/health`, push gateway `/health`, disk usage, and backup age. Monitoring must not
 read message content or include personal data.

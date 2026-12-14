@@ -1,0 +1,86 @@
+# Rendered by scripts/render-config.py. Do not commit the generated file.
+# MATRIX_SERVER_NAME is irreversible after first boot.
+server_name: "${MATRIX_SERVER_NAME}"
+public_baseurl: "https://${DOMAIN}/"
+pid_file: /data/homeserver.pid
+
+listeners:
+  - port: 8008
+    type: http
+    tls: false
+    bind_addresses: ["0.0.0.0"]
+    x_forwarded: true
+    resources:
+      - names: [client]
+        compress: false
+
+database:
+  name: psycopg2
+  args:
+    user: synapse
+    password: "${POSTGRES_PASSWORD}"
+    database: synapse
+    host: postgres
+    port: 5432
+    cp_min: 5
+    cp_max: 10
+
+log_config: /data/log.config
+media_store_path: /data/media_store
+uploads_path: /data/uploads
+max_upload_size: 50M
+enable_authenticated_media: true
+url_preview_enabled: false
+
+# Bootstrap only: create the first admin, then remove this secret.
+registration_shared_secret: "${REGISTRATION_SHARED_SECRET}"
+macaroon_secret_key: "${MACAROON_SECRET}"
+form_secret: "${FORM_SECRET}"
+signing_key_path: "/data/${MATRIX_SERVER_NAME}.signing.key"
+
+# Invitation-only. Native Synapse registration tokens are issued with the
+# admin API; public registration never opens.
+enable_registration: true
+registration_requires_token: true
+allow_guest_access: false
+enable_3pid_changes: false
+enable_set_displayname: true
+enable_set_avatar_url: true
+
+password_config:
+  enabled: true
+  localdb_enabled: true
+
+# Privacy and directory minimization.
+user_directory:
+  enabled: false
+require_auth_for_profile_requests: true
+limit_profile_requests_to_users_who_share_rooms: true
+allow_public_rooms_without_auth: false
+allow_public_rooms_over_federation: false
+enable_room_list_search: false
+presence:
+  enabled: false
+
+# Private network: no federation.
+federation_domain_whitelist: []
+trusted_key_servers: []
+suppress_key_server_warning: true
+
+# New rooms are encrypted by default.
+encryption_enabled_by_default_for_room_type: all
+
+# Modest abuse limits for a four-person deployment.
+rc_registration:
+  per_second: 0.05
+  burst_count: 3
+rc_login:
+  address:
+    per_second: 0.2
+    burst_count: 5
+  account:
+    per_second: 0.2
+    burst_count: 5
+  failed_attempts:
+    per_second: 0.2
+    burst_count: 5
