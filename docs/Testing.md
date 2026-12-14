@@ -54,6 +54,7 @@ limitations here and in the review report.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Lighthouse (mobile, `/chats`, simulated mode): **Accessibility 100**, **Best Practices 100**, SEO 63 (intentional `noindex`), CLS 0.074.
 - Lighthouse (mobile, real encrypted room): **Accessibility 100**, **Best Practices 100**, SEO 63 (intentional `noindex`).
+- Lighthouse (mobile, onboarding): **Accessibility 100**, **Best Practices 100**.
 - Added regression tests for white-on-green interaction tokens (base, hover,
   active, focus) in both themes.
 - Added Matrix encrypted-file v2 round-trip and tamper-rejection tests, plus
