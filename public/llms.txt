@@ -3,4 +3,4 @@
 OpenMessage is a private, invitation-only family messaging PWA in the Kovina Open Collection. It is an experimental scaffold; message transport is simulated in v0.1.0.
 
 Source: https://github.com/sparshsam/openmessage (intended public repository)
-License: MIT
+License: GPL-3.0-only

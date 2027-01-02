@@ -434,7 +434,7 @@ export function SettingsView() {
             Kovina Open Collection
           </p>
           <p>
-            MIT licensed. Part of the Kovina ecosystem. Not independently
+            GPL-3.0-only licensed. Part of the Kovina ecosystem. Not independently
             security-audited.
           </p>
           <p className="flex items-center gap-2 font-mono text-[10px] text-muted">

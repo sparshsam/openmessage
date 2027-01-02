@@ -2,7 +2,7 @@
 
 ## Application license
 
-OpenMessage is **MIT** licensed. The app is a PWA using Apache-2.0 client
+OpenMessage is **GPL-3.0-only** licensed. The app is a PWA using Apache-2.0 client
 libraries; it does not link AGPL client code. Synapse and the push gateway are separate
 network services, not distributed as part of the app binary.
 
