@@ -1,0 +1,30 @@
+NOTICE
+
+OpenMessage
+Copyright © 2026–2027 Sparsh Sam.
+
+License
+-------
+This repository is licensed under the GNU General Public License, version 3 only
+(GPL-3.0-only). The complete license text is in the LICENSE file.
+
+License history
+---------------
+Versions published before 2027-01-01 were made available under the MIT License; the complete MIT notice is preserved at commit 382db89.
+
+Those grants are not revoked and continue to apply to the versions to which they
+were attached. The current GPL-3.0-only license applies to versions of this
+repository distributed on or after 2027-01-01. Prior license texts remain available
+in the repository's Git history.
+
+Trademarks and brand assets
+---------------------------
+The Kovina name, Kovina wordmark, application icons, and official visual identities
+are trademarks and brand assets of Sparsh Sam, All Rights Reserved. They are not
+licensed under GPL-3.0-only. See TRADEMARKS.md.
+
+Third-party components
+----------------------
+Third-party dependencies, fonts, and other components remain under their
+respective licenses and are not covered by this repository's license. See package
+metadata, lockfiles, and any bundled third-party notice files.
